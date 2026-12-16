@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, phone verification state, privacy discoverability, and interface preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 32 },
+        "about": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "phoneNormalized": { "type": "string", "maxLength": 32 },
+        "phoneVerified": { "type": "boolean" },
+        "phoneDiscoverable": { "type": "string", "enum": ["everyone", "nobody"] },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "platformPreference": { "type": "string", "enum": ["auto", "web", "android", "ios"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "about", "theme", "platformPreference", "createdAt", "updatedAt"]
+    },
+    "SavedContact": {
+      "title": "SavedContact",
+      "description": "User's saved contact entry matched or added from contact discovery.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactUid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 32 },
+        "phoneNormalized": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "about": { "type": "string", "maxLength": 140 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "isRegistered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "phoneNormalized", "isRegistered", "createdAt", "updatedAt"]
+    },
+    "PhoneDirectoryEntry": {
+      "title": "PhoneDirectoryEntry",
+      "description": "Privacy-preserving SHA-256 keyed phone directory storing only permitted public discovery fields.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 32 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "about": { "type": "string", "maxLength": 140 },
+        "discoverable": { "type": "string", "enum": ["everyone", "nobody"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "discoverable", "updatedAt"]
+    },
+    "AccountDirectoryEntry": {
+      "title": "AccountDirectoryEntry",
+      "description": "Privacy-preserving HMAC-SHA256 keyed account directory for email and @username discovery without list access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 32 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "about": { "type": "string", "maxLength": 140 },
+        "discoverable": { "type": "string", "enum": ["everyone", "nobody"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "discoverable", "updatedAt"]
+    },
+    "BlockRecord": {
+      "title": "BlockRecord",
+      "description": "Block relationship keyed by blockerUid_blockedUid to enforce privacy and prevent unwanted contact.",
+      "type": "object",
+      "properties": {
+        "blockerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerUid", "blockedUid", "blockedName", "createdAt"]
+    },
+    "DirectChat": {
+      "title": "DirectChat",
+      "description": "Real-time one-to-one conversation between two registered PulseChat accounts.",
+      "type": "object",
+      "properties": {
+        "dmId": { "type": "string", "minLength": 5, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantA": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "participantB": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "participants": { "type": "array" },
+        "nameA": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "nameB": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoA": { "type": "string", "maxLength": 1000 },
+        "photoB": { "type": "string", "maxLength": 1000 },
+        "aboutA": { "type": "string", "maxLength": 140 },
+        "aboutB": { "type": "string", "maxLength": 140 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastMessageTime": { "type": "string", "maxLength": 32 },
+        "lastSenderUid": { "type": "string", "maxLength": 128 },
+        "lastMessageStatus": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "unreadA": { "type": "integer" },
+        "unreadB": { "type": "integer" },
+        "pinnedA": { "type": "boolean" },
+        "pinnedB": { "type": "boolean" },
+        "archivedA": { "type": "boolean" },
+        "archivedB": { "type": "boolean" },
+        "mutedA": { "type": "boolean" },
+        "mutedB": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dmId", "participantA", "participantB", "participants", "nameA", "nameB", "lastMessage", "lastMessageTime", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Message inside a real-time one-to-one PulseChat conversation.",
+      "type": "object",
+      "properties": {
+        "dmId": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "maxLength": 4000 },
+        "timestampLabel": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "deliveredAt": { "type": "string", "format": "date-time" },
+        "readAt": { "type": "string", "format": "date-time" },
+        "attachmentType": { "type": "string", "enum": ["none", "image", "video", "audio", "document", "sticker", "gif"] },
+        "attachmentUrl": { "type": "string", "maxLength": 1000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "stickerId": { "type": "string", "maxLength": 80 },
+        "stickerPackId": { "type": "string", "maxLength": 80 },
+        "forwarded": { "type": "boolean" },
+        "reactions": { "type": "object" },
+        "replyToText": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dmId", "senderUid", "text", "timestampLabel", "createdAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Personal or group chat metadata owned by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "contactAbout": { "type": "string", "maxLength": 140 },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "avatarColor": { "type": "string", "maxLength": 16 },
+        "avatarInitials": { "type": "string", "maxLength": 4 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastMessageTime": { "type": "string", "maxLength": 32 },
+        "unreadCount": { "type": "integer" },
+        "isPinned": { "type": "boolean" },
+        "isArchived": { "type": "boolean" },
+        "isMuted": { "type": "boolean" },
+        "isGroup": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "contactName", "avatarColor", "avatarInitials", "lastMessage", "lastMessageTime", "unreadCount", "isPinned", "isArchived", "isMuted", "isGroup", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a personal chat thread.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender": { "type": "string", "enum": ["me", "them"] },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "maxLength": 4000 },
+        "timestampLabel": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "replyToText": { "type": "string", "maxLength": 300 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentUrl": { "type": "string", "maxLength": 1000 },
+        "attachmentType": { "type": "string", "enum": ["none", "image", "document", "audio", "video", "sticker", "gif"] },
+        "stickerId": { "type": "string", "maxLength": 80 },
+        "stickerPackId": { "type": "string", "maxLength": 80 },
+        "forwarded": { "type": "boolean" },
+        "reactions": { "type": "object" },
+        "starred": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "chatId", "sender", "text", "timestampLabel", "status", "starred", "createdAt"]
+    },
+    "CortexConversation": {
+      "title": "CortexConversation",
+      "description": "Dedicated Cortex AI conversation thread with persistent history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "searchEnabled": { "type": "boolean" },
+        "reasoningMode": { "type": "string", "enum": ["fast", "balanced", "deep"] },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "lastMessage", "searchEnabled", "reasoningMode", "messageCount", "createdAt", "updatedAt"]
+    },
+    "CortexMessage": {
+      "title": "CortexMessage",
+      "description": "Message inside a Cortex AI conversation including citations and attachment metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string", "maxLength": 32000 },
+        "timestampLabel": { "type": "string", "maxLength": 32 },
+        "attachmentLabel": { "type": "string", "maxLength": 240 },
+        "sourcesCount": { "type": "integer" },
+        "sources": { "type": "array" },
+        "generatedImageUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "conversationId", "role", "text", "timestampLabel", "createdAt"]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "Voice and video call history log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["voice", "video"] },
+        "direction": { "type": "string", "enum": ["incoming", "outgoing", "missed"] },
+        "timeLabel": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "contactName", "type", "direction", "timeLabel", "createdAt"]
+    },
+    "StatusUpdate": {
+      "title": "StatusUpdate",
+      "description": "User status update item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "backgroundColor": { "type": "string", "maxLength": 16 },
+        "timeLabel": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "text", "backgroundColor", "timeLabel", "createdAt"]
+    },
+    "MediaPreferences": {
+      "title": "MediaPreferences",
+      "description": "User emoji, sticker, GIF favorites, recents, installed packs, and custom sticker packs synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recentEmojis": { "type": "array" },
+        "frequentEmojiCounts": { "type": "object" },
+        "favoriteEmojis": { "type": "array" },
+        "recentStickers": { "type": "array" },
+        "favoriteStickers": { "type": "array" },
+        "recentGifs": { "type": "array" },
+        "favoriteGifs": { "type": "array" },
+        "installedPackIds": { "type": "array" },
+        "customPacks": { "type": "array" },
+        "skinTone": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile, phone verification, and platform settings."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/SavedContact" },
+      "description": "Contacts saved or synchronized by userId."
+    },
+    "/phoneDirectory/{phoneHash}": {
+      "schema": { "$ref": "#/entities/PhoneDirectoryEntry" },
+      "description": "Privacy-preserving SHA-256 phone directory with list queries disabled."
+    },
+    "/accountDirectory/{lookupHash}": {
+      "schema": { "$ref": "#/entities/AccountDirectoryEntry" },
+      "description": "Privacy-preserving HMAC-SHA256 email/@username directory with list queries disabled."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockRecord" },
+      "description": "User block entries preventing discovery and direct messaging."
+    },
+    "/directChats/{dmId}": {
+      "schema": { "$ref": "#/entities/DirectChat" },
+      "description": "Real-time one-to-one conversations shared between two participants."
+    },
+    "/directChats/{dmId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Messages inside a real-time one-to-one conversation."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Personal chat threads owned by userId."
+    },
+    "/users/{userId}/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside a personal chat thread."
+    },
+    "/users/{userId}/cortexConversations/{convId}": {
+      "schema": { "$ref": "#/entities/CortexConversation" },
+      "description": "Cortex AI conversation threads owned by userId."
+    },
+    "/users/{userId}/cortexConversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CortexMessage" },
+      "description": "Messages inside a Cortex AI conversation."
+    },
+    "/users/{userId}/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallRecord" },
+      "description": "Call log entries owned by userId."
+    },
+    "/users/{userId}/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/StatusUpdate" },
+      "description": "Status updates owned by userId."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/MediaPreferences" },
+      "description": "User media preferences (emojis, stickers, GIFs, installed and custom packs)."
+    }
+  }
+}

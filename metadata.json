@@ -1,0 +1,6 @@
+{
+  "name": "PulseChat",
+  "description": "Multi-platform messaging application with Android, iPhone, and Web/Desktop interfaces and Cortex AI assistant.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
