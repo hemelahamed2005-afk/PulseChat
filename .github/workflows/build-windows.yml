@@ -1,0 +1,86 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Optional shared PulseChat HTTPS backend URL (defaults to repository variable PULSECHAT_SERVER_URL)'
+        required: false
+        type: string
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'electron/**'
+      - 'build/**'
+      - 'scripts/prepare-native-config.mjs'
+      - 'electron-builder.yml'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'package.json'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-installer:
+    name: Windows 64-bit Installer (.exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Configure shared backend URL
+        shell: pwsh
+        env:
+          INPUT_SERVER_URL: ${{ inputs.server_url }}
+          VAR_SERVER_URL: ${{ vars.PULSECHAT_SERVER_URL }}
+        run: |
+          $raw = if ($env:INPUT_SERVER_URL) { $env:INPUT_SERVER_URL } else { $env:VAR_SERVER_URL }
+          $url = node -e 'const r = (process.argv[1] || "").trim(); try { const u = new URL(r); if (u.protocol === "https:" || u.protocol === "http:") process.stdout.write(u.origin); } catch {}' -- "$raw"
+          if ($raw -and $raw.Trim() -and -not $url) {
+            Write-Error "Invalid server_url. Please provide an http:// or https:// URL."
+            exit 1
+          }
+          "PULSECHAT_SERVER_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "VITE_API_BASE_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build PulseChat web assets
+        run: npm run build
+
+      - name: Prepare Electron runtime config
+        run: npm run native:config
+
+      - name: Build Windows 64-bit NSIS installer (.exe)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PulseChat-Windows-x64-Installer
+          path: |
+            release/windows/*.exe
+            release/windows/*.blockmap
+          if-no-files-found: error
+          retention-days: 30
