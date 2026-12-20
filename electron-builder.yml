@@ -1,0 +1,43 @@
+appId: com.pulsechat.desktop
+productName: PulseChat
+copyright: Copyright © PulseChat
+directories:
+  output: release/windows
+  buildResources: build
+extraMetadata:
+  main: electron/main.cjs
+files:
+  - dist/**/*
+  - electron/**/*
+  - firebase-applet-config.json
+  - package.json
+  - build/icon.png
+  - "!**/*.test.*"
+  - "!**/*.map"
+  - "!node_modules/**"
+  - "!src/**"
+  - "!android/**"
+  - "!release/**"
+  - "!server.ts"
+  - "!.env*"
+asar: true
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: PulseChat-Setup-${version}-x64.${ext}
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PulseChat
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  deleteAppDataOnUninstall: false

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseChat — Reconnect</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0b141a;
+        color: #e9edef;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        max-width: 440px;
+        width: calc(100% - 32px);
+        background: #111b21;
+        border: 1px solid #233138;
+        border-radius: 16px;
+        padding: 32px 28px;
+        text-align: center;
+      }
+      h1 {
+        margin: 16px 0 8px;
+        font-size: 22px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 24px;
+        color: #8696a0;
+        line-height: 1.5;
+        font-size: 14px;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      button {
+        border: none;
+        border-radius: 10px;
+        padding: 10px 18px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .primary {
+        background: #00a884;
+        color: #0b141a;
+      }
+      .secondary {
+        background: #202c33;
+        color: #e9edef;
+        border: 1px solid #2a3942;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path
+          d="M24 4C12.954 4 4 12.735 4 23.51c0 3.74 1.078 7.235 2.946 10.203L4.4 43.2l9.776-2.517A20.14 20.14 0 0 0 24 43.02c11.046 0 20-8.735 20-19.51C44 12.735 35.046 4 24 4Z"
+          fill="#25D366"
+        />
+        <path
+          d="M12.5 24h4.5l2.7-6.8 4.4 13.6 3.7-9.6 2.2 2.8H35.5"
+          stroke="#FFFFFF"
+          stroke-width="3.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <h1>Unable to reach PulseChat</h1>
+      <p>Check your internet connection and retry connecting to the PulseChat server, or open the bundled local app.</p>
+      <div class="actions">
+        <button class="primary" id="retryBtn" type="button">Retry Connection</button>
+        <button class="secondary" id="localBtn" type="button">Open Bundled App</button>
+      </div>
+    </div>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const serverUrl = params.get('serverUrl') || '';
+      const localUrl = params.get('localUrl') || 'app://pulsechat/index.html';
+      document.getElementById('retryBtn').addEventListener('click', () => {
+        if (/^https?:\/\//i.test(serverUrl)) {
+          window.location.href = serverUrl;
+        } else {
+          window.location.href = localUrl;
+        }
+      });
+      document.getElementById('localBtn').addEventListener('click', () => {
+        window.location.href = localUrl;
+      });
+    </script>
+  </body>
+</html>

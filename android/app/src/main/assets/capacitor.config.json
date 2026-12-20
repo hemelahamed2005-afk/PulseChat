@@ -1,0 +1,17 @@
+{
+	"appId": "com.pulsechat.app",
+	"appName": "PulseChat",
+	"webDir": "dist",
+	"backgroundColor": "#0b141a",
+	"server": {
+		"androidScheme": "https",
+		"hostname": "localhost",
+		"cleartext": false
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false,
+		"backgroundColor": "#0b141a"
+	}
+}

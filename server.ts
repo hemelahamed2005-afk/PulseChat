@@ -87,10 +87,83 @@ function sendSse(res: Response, event: Record<string, unknown>): void {
   }
 }
 
+const DEFAULT_NATIVE_ORIGINS = new Set<string>([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'app://pulsechat',
+]);
+
+function normalizeOrigin(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === 'MY_APP_URL') return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === 'https:' ||
+      parsed.protocol === 'http:' ||
+      parsed.protocol === 'capacitor:' ||
+      parsed.protocol === 'app:'
+    ) {
+      return `${parsed.protocol}//${parsed.host}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function getAllowedCorsOrigins(): Set<string> {
+  const allowed = new Set<string>(DEFAULT_NATIVE_ORIGINS);
+  const appUrlOrigin = normalizeOrigin(process.env.APP_URL);
+  if (appUrlOrigin) {
+    allowed.add(appUrlOrigin);
+  }
+  const extra = process.env.ALLOWED_ORIGINS || '';
+  for (const item of extra.split(',')) {
+    const normalized = normalizeOrigin(item);
+    if (normalized) {
+      allowed.add(normalized);
+    }
+  }
+  return allowed;
+}
+
 async function startServer(): Promise<void> {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '18mb' }));
+
+  const allowedCorsOrigins = getAllowedCorsOrigins();
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    const originHeader = req.headers.origin;
+    if (originHeader) {
+      const normalized = normalizeOrigin(originHeader);
+      const reqHost = req.get('x-forwarded-host') || req.get('host');
+      const sameHost = Boolean(
+        normalized && reqHost && (normalized === `https://${reqHost}` || normalized === `http://${reqHost}`)
+      );
+
+      if (normalized && (sameHost || allowedCorsOrigins.has(normalized))) {
+        res.setHeader('Access-Control-Allow-Origin', normalized);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Requested-With');
+        res.setHeader('Access-Control-Max-Age', '600');
+      }
+
+      if (req.method === 'OPTIONS') {
+        res.status(normalized && (sameHost || allowedCorsOrigins.has(normalized)) ? 204 : 403).end();
+        return;
+      }
+    }
+
+    next();
+  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const key = process.env.GEMINI_API_KEY;

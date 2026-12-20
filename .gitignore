@@ -7,4 +7,10 @@ coverage/
 .env*
 !.env.example
 uploads/
-
+release/
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties
+*.jks
+*.keystore
