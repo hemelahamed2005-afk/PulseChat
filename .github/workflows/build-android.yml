@@ -1,10 +1,11 @@
+
 name: Build Android APK
 
 on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: 'Optional shared PulseChat HTTPS backend URL (defaults to repository variable PULSECHAT_SERVER_URL)'
+        description: 'Optional shared PulseChat HTTPS backend URL'
         required: false
         type: string
       hosted_mode:
@@ -12,6 +13,7 @@ on:
         required: false
         default: false
         type: boolean
+
   push:
     branches:
       - main
@@ -55,7 +57,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-               - name: Setup Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
