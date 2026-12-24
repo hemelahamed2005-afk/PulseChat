@@ -1,11 +1,10 @@
-
 name: Build Android APK
 
 on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: 'Optional shared PulseChat HTTPS backend URL'
+        description: 'Optional shared PulseChat HTTPS backend URL (defaults to repository variable PULSECHAT_SERVER_URL)'
         required: false
         type: string
       hosted_mode:
@@ -13,7 +12,6 @@ on:
         required: false
         default: false
         type: boolean
-
   push:
     branches:
       - main
@@ -58,17 +56,36 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-          packages: platform-tools
+        uses: android-actions/setup-android@v3
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Validate required Android source files
+        run: |
+          for f in \
+            package.json \
+            capacitor.config.ts \
+            firebase-applet-config.json \
+            android/app/build.gradle \
+            android/app/proguard-rules.pro \
+            android/app/src/main/java/com/pulsechat/app/MainActivity.java \
+            android/app/src/main/java/com/pulsechat/app/PulseChatGoogleAuthPlugin.java \
+            android/app/src/main/java/com/pulsechat/app/PulseChatStoragePlugin.java; do
+            if [ ! -f "$f" ]; then
+              echo "Missing required file: $f" >&2
+              exit 1
+            fi
+          done
+          node -e 'const cfg = JSON.parse(require("fs").readFileSync("firebase-applet-config.json","utf8")); if (!cfg.projectId || !cfg.authDomain) { throw new Error("firebase-applet-config.json is missing projectId or authDomain"); }'
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Type-check and run unit tests
+        run: |
+          npm run lint
+          npm test
 
       - name: Configure shared backend URL
         env:
@@ -99,6 +116,25 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Restore optional google-services.json from secret
+        id: google_services
+        env:
+          GS_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GS_JSON_B64" ]; then
+            printf '%s' "$GS_JSON_B64" | base64 -d > android/app/google-services.json
+            node -e 'JSON.parse(require("fs").readFileSync("android/app/google-services.json","utf8"));'
+            echo "from_secret=true" >> "$GITHUB_OUTPUT"
+            echo "Restored and validated android/app/google-services.json from secret."
+          else
+            echo "from_secret=false" >> "$GITHUB_OUTPUT"
+            if [ -f android/app/google-services.json ]; then
+              echo "Using repository android/app/google-services.json."
+            else
+              echo "Warning: android/app/google-services.json not found. Native Android Google Sign-In requires google-services.json and your APK SHA-1 fingerprint registered in Firebase Console."
+            fi
+          fi
+
       - name: Build installable debug APK
         working-directory: android
         run: |
@@ -128,13 +164,20 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
           ./gradlew assembleRelease --no-daemon \
             -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-          rm -f app/release.keystore
+
+      - name: Clean up temporary secret files
+        if: always()
+        run: |
+          rm -f android/app/release.keystore
+          if [ "${{ steps.google_services.outputs.from_secret }}" = "true" ]; then
+            rm -f android/app/google-services.json
+          fi
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4

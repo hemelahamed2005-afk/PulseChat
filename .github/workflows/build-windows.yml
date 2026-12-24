@@ -46,8 +46,35 @@ jobs:
         with:
           node-version: 22
 
+      - name: Validate required Windows desktop files
+        shell: pwsh
+        run: |
+          $required = @(
+            'package.json',
+            'electron-builder.yml',
+            'firebase-applet-config.json',
+            'build/icon.ico',
+            'build/icon.png',
+            'electron/main.cjs',
+            'electron/preload.cjs',
+            'electron/splash.html',
+            'electron/offline.html'
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path $f)) {
+              Write-Error "Missing required file: $f"
+              exit 1
+            }
+          }
+          node -e 'const cfg = JSON.parse(require("fs").readFileSync("firebase-applet-config.json","utf8")); if (!cfg.projectId || !cfg.authDomain) { throw new Error("firebase-applet-config.json is missing projectId or authDomain"); }'
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Type-check and run unit tests
+        run: |
+          npm run lint
+          npm test
 
       - name: Configure shared backend URL
         shell: pwsh
@@ -72,7 +99,9 @@ jobs:
 
       - name: Build Windows 64-bit NSIS installer (.exe)
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WINDOWS_CSC_LINK != '' && 'true' || 'false' }}
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Upload Windows installer artifact
