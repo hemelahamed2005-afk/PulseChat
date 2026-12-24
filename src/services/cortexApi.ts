@@ -6,6 +6,12 @@ import type {
   ReasoningMode,
   WebSourceCitation,
 } from '../types/chat';
+import { resolveApiUrl } from '../utils/apiConfig';
+import { fetchWithTimeout } from '../utils/network';
+
+const CORTEX_CONNECT_TIMEOUT_MS = 35_000;
+const CORTEX_AVAILABILITY_TIMEOUT_MS = 18_000;
+const CORTEX_IMAGE_TIMEOUT_MS = 65_000;
 
 export class CortexApiError extends Error {
   readonly status: number;
@@ -51,26 +57,31 @@ export async function streamCortexChat(opts: StreamCortexOptions): Promise<void>
   }
 
   const token = await opts.user.getIdToken();
-  const res = await fetch('/api/cortex/chat', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+  const res = await fetchWithTimeout(
+    resolveApiUrl('/api/cortex/chat'),
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        message: opts.message,
+        history: opts.history,
+        attachments: opts.attachments.map((a) => ({
+          name: a.name,
+          mimeType: a.mimeType,
+          dataBase64: a.dataBase64,
+        })),
+        searchEnabled: opts.searchEnabled,
+        reasoningMode: opts.reasoningMode,
+        model: opts.model ?? 'gemini-4-hydrogen',
+      }),
+      signal: opts.signal,
     },
-    body: JSON.stringify({
-      message: opts.message,
-      history: opts.history,
-      attachments: opts.attachments.map((a) => ({
-        name: a.name,
-        mimeType: a.mimeType,
-        dataBase64: a.dataBase64,
-      })),
-      searchEnabled: opts.searchEnabled,
-      reasoningMode: opts.reasoningMode,
-      model: opts.model ?? 'gemini-4-hydrogen',
-    }),
-    signal: opts.signal,
-  });
+    CORTEX_CONNECT_TIMEOUT_MS,
+    'Cortex AI timed out while connecting. Please check your internet connection and try again.'
+  );
 
   if (!res.ok) {
     let errText = `Cortex AI request failed (${res.status})`;
@@ -162,12 +173,17 @@ export async function checkCortexModelAvailability(
     };
   }
   const token = await user.getIdToken();
-  const res = await fetch(`/api/cortex/availability?model=${encodeURIComponent(model)}`, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
+  const res = await fetchWithTimeout(
+    resolveApiUrl(`/api/cortex/availability?model=${encodeURIComponent(model)}`),
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+    CORTEX_AVAILABILITY_TIMEOUT_MS,
+    'Availability check timed out.'
+  );
   const data = (await res.json()) as CortexAvailabilityResponse;
   return data;
 }
@@ -182,14 +198,19 @@ export async function generateCortexImage(
     throw new Error('Please sign in with Google to generate images with Cortex AI.');
   }
   const token = await user.getIdToken();
-  const res = await fetch('/api/cortex/generate-image', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+  const res = await fetchWithTimeout(
+    resolveApiUrl('/api/cortex/generate-image'),
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ prompt, aspectRatio, highQuality }),
     },
-    body: JSON.stringify({ prompt, aspectRatio, highQuality }),
-  });
+    CORTEX_IMAGE_TIMEOUT_MS,
+    'Image generation timed out. Please try again.'
+  );
 
   const data = (await res.json()) as {
     imageDataUrl?: string;

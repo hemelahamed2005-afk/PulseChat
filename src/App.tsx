@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   SEED_CALLS,
@@ -67,11 +67,49 @@ import type {
   UserProfile,
 } from './types/chat';
 import { detectPlatform, formatWhatsAppTime } from './utils/platform';
+import { detectAuthRuntimePlatform, formatGoogleSignInError } from './utils/authErrors';
+import { withTimeout } from './utils/network';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { SignInScreen } from './components/auth/SignInScreen';
-import { WebDesktopApp } from './components/platforms/WebDesktopApp';
-import { AndroidApp } from './components/platforms/AndroidApp';
-import { IPhoneApp } from './components/platforms/IPhoneApp';
+
+const WebDesktopApp = lazy(() =>
+  import('./components/platforms/WebDesktopApp').then((m) => ({ default: m.WebDesktopApp }))
+);
+const AndroidApp = lazy(() =>
+  import('./components/platforms/AndroidApp').then((m) => ({ default: m.AndroidApp }))
+);
+const IPhoneApp = lazy(() =>
+  import('./components/platforms/IPhoneApp').then((m) => ({ default: m.IPhoneApp }))
+);
+
+function PulseChatLoadingScreen({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-screen w-screen flex flex-col items-center justify-center gap-4 bg-[#f0f2f5] dark:bg-[#0b141a] text-[#111b21] dark:text-[#e9edef] p-6"
+    >
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path
+          d="M24 4C12.954 4 4 12.735 4 23.51c0 3.74 1.078 7.235 2.946 10.203L4.4 43.2l9.776-2.517A20.14 20.14 0 0 0 24 43.02c11.046 0 20-8.735 20-19.51C44 12.735 35.046 4 24 4Z"
+          fill="#00a884"
+        />
+        <path
+          d="M12.5 24h4.5l2.7-6.8 4.4 13.6 3.7-9.6 2.2 2.8H35.5"
+          stroke="#FFFFFF"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="text-[17px] font-semibold tracking-wide">PulseChat</div>
+      <div className="w-40 h-1 rounded-full bg-[#d1d7db] dark:bg-[#202c33] overflow-hidden">
+        <div className="h-full w-1/2 bg-[#00a884] rounded-full animate-pulse" />
+      </div>
+      <p className="text-xs text-[#667781] dark:text-[#8696a0] text-center">{label}</p>
+    </div>
+  );
+}
 
 const DEFAULT_PROFILE: UserProfile = {
   uid: 'preview_user',
@@ -133,6 +171,11 @@ function PulseChatRoot() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [previewMode, setPreviewMode] = useState(initialParams.autostart);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [chatsSyncing, setChatsSyncing] = useState(false);
+  const googleSignInInFlightRef = useRef(false);
 
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [chats, setChats] = useState<ChatThread[]>(createPreviewChats);
@@ -185,7 +228,27 @@ function PulseChatRoot() {
   }, [profile.theme]);
 
   useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    let resolved = false;
+    const watchdog = setTimeout(() => {
+      if (!resolved) {
+        setAuthReady(true);
+      }
+    }, 8_000);
+
     const unsub = subscribeAuth((user) => {
+      resolved = true;
+      clearTimeout(watchdog);
       setFirebaseUser(user);
       setAuthReady(true);
       setProfileReady(false);
@@ -196,7 +259,10 @@ function PulseChatRoot() {
         setProfile(DEFAULT_PROFILE);
       }
     });
-    return unsub;
+    return () => {
+      clearTimeout(watchdog);
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -204,7 +270,11 @@ function PulseChatRoot() {
     let cancelled = false;
     setProfileReady(false);
     setAuthError(null);
-    void ensureUserProfileAndSeed(firebaseUser)
+    void withTimeout(
+      ensureUserProfileAndSeed(firebaseUser),
+      15_000,
+      'Syncing your PulseChat profile timed out. Check your internet connection and retry.'
+    )
       .then((loaded) => {
         if (cancelled) return;
         setProfile(loaded);
@@ -232,13 +302,22 @@ function PulseChatRoot() {
       setDirectChats([]);
       setSavedContacts([]);
       setBlockedUsers([]);
+      setChatsSyncing(false);
       return;
     }
     const uid = firebaseUser.uid;
+    setChatsSyncing(true);
 
-    const unsubChats = subscribeUserChats(uid, (list) => {
-      setChats(list);
-    });
+    const unsubChats = subscribeUserChats(
+      uid,
+      (list) => {
+        setChats(list);
+        setChatsSyncing(false);
+      },
+      () => {
+        setChatsSyncing(false);
+      }
+    );
     const unsubDirectChats = subscribeDirectChats(uid, setDirectChats);
     const unsubSavedContacts = subscribeSavedContacts(uid, setSavedContacts);
     const unsubBlocked = subscribeBlockedUsers(uid, setBlockedUsers);
@@ -337,7 +416,9 @@ function PulseChatRoot() {
 
     if (!target.isDirectChat && target.unreadCount > 0) {
       if (firebaseUser) {
-        await updateChatFlags(firebaseUser.uid, chatId, { unreadCount: 0 });
+        await updateChatFlags(firebaseUser.uid, chatId, { unreadCount: 0 }).catch((err) => {
+          console.warn('Could not clear unread count:', err instanceof Error ? err.message : err);
+        });
       } else {
         setChats((prev) =>
           prev.map((c) => (c.id === chatId ? { ...c, unreadCount: 0 } : c))
@@ -508,12 +589,16 @@ function PulseChatRoot() {
 
   const handleTogglePin = async (chat: ChatThread) => {
     if (firebaseUser) {
-      if (chat.isDirectChat && chat.peerUid) {
-        await updateDirectChatFlags(chat.id, firebaseUser.uid, chat.peerUid, {
-          isPinned: !chat.isPinned,
-        });
-      } else {
-        await updateChatFlags(firebaseUser.uid, chat.id, { isPinned: !chat.isPinned });
+      try {
+        if (chat.isDirectChat && chat.peerUid) {
+          await updateDirectChatFlags(chat.id, firebaseUser.uid, chat.peerUid, {
+            isPinned: !chat.isPinned,
+          });
+        } else {
+          await updateChatFlags(firebaseUser.uid, chat.id, { isPinned: !chat.isPinned });
+        }
+      } catch (err) {
+        console.warn('Could not update pin state:', err instanceof Error ? err.message : err);
       }
     } else {
       setChats((prev) =>
@@ -524,12 +609,17 @@ function PulseChatRoot() {
 
   const handleToggleArchive = async (chat: ChatThread) => {
     if (firebaseUser) {
-      if (chat.isDirectChat && chat.peerUid) {
-        await updateDirectChatFlags(chat.id, firebaseUser.uid, chat.peerUid, {
-          isArchived: !chat.isArchived,
-        });
-      } else {
-        await updateChatFlags(firebaseUser.uid, chat.id, { isArchived: !chat.isArchived });
+      try {
+        if (chat.isDirectChat && chat.peerUid) {
+          await updateDirectChatFlags(chat.id, firebaseUser.uid, chat.peerUid, {
+            isArchived: !chat.isArchived,
+          });
+        } else {
+          await updateChatFlags(firebaseUser.uid, chat.id, { isArchived: !chat.isArchived });
+        }
+      } catch (err) {
+        console.warn('Could not update archive state:', err instanceof Error ? err.message : err);
+        return;
       }
     } else {
       setChats((prev) =>
@@ -541,12 +631,16 @@ function PulseChatRoot() {
 
   const handleToggleMute = async (chat: ChatThread) => {
     if (firebaseUser) {
-      if (chat.isDirectChat && chat.peerUid) {
-        await updateDirectChatFlags(chat.id, firebaseUser.uid, chat.peerUid, {
-          isMuted: !chat.isMuted,
-        });
-      } else {
-        await updateChatFlags(firebaseUser.uid, chat.id, { isMuted: !chat.isMuted });
+      try {
+        if (chat.isDirectChat && chat.peerUid) {
+          await updateDirectChatFlags(chat.id, firebaseUser.uid, chat.peerUid, {
+            isMuted: !chat.isMuted,
+          });
+        } else {
+          await updateChatFlags(firebaseUser.uid, chat.id, { isMuted: !chat.isMuted });
+        }
+      } catch (err) {
+        console.warn('Could not update mute state:', err instanceof Error ? err.message : err);
       }
     } else {
       setChats((prev) =>
@@ -669,11 +763,16 @@ function PulseChatRoot() {
       ...(updates.phoneNormalized ? { phone: updates.phoneNormalized } : {}),
     };
     setProfile(nextProfile);
-      if (firebaseUser) {
-      await updateUserProfileSettings(firebaseUser.uid, {
-        ...updates,
-        ...(updates.phoneNormalized ? { phone: updates.phoneNormalized } : {}),
-      });
+    if (firebaseUser) {
+      try {
+        await updateUserProfileSettings(firebaseUser.uid, {
+          ...updates,
+          ...(updates.phoneNormalized ? { phone: updates.phoneNormalized } : {}),
+        });
+      } catch (err) {
+        console.warn('Could not persist profile update:', err instanceof Error ? err.message : err);
+        return;
+      }
       try {
         await syncAccountDirectory({
           displayName: nextProfile.displayName,
@@ -702,11 +801,22 @@ function PulseChatRoot() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (googleSignInInFlightRef.current) return;
+    googleSignInInFlightRef.current = true;
     setAuthError(null);
     try {
       await signInWithGoogle();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      const platform = detectAuthRuntimePlatform({
+        capacitor: typeof window !== 'undefined' ? window.Capacitor : undefined,
+        electronPlatform:
+          typeof window !== 'undefined' ? window.__PULSECHAT_CONFIG__?.platform : undefined,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      });
+      const origin = typeof window !== 'undefined' ? window.location?.origin : undefined;
+      setAuthError(formatGoogleSignInError(err, { origin, platform }));
+    } finally {
+      googleSignInInFlightRef.current = false;
     }
   };
 
@@ -722,21 +832,27 @@ function PulseChatRoot() {
   };
 
   const handleSignOut = async () => {
-    await signOutAccount();
-    setPreviewMode(false);
-    setActiveChatId(null);
-    setActiveSection('chats');
+    try {
+      await signOutAccount();
+    } finally {
+      setAuthError(null);
+      setProfileReady(false);
+      setProfile(DEFAULT_PROFILE);
+      setPreviewMode(false);
+      setActiveChatId(null);
+      setActiveSection('chats');
+    }
   };
 
-  if (!authReady || (firebaseUser && !profileReady && !authError)) {
-    return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#f0f2f5] dark:bg-[#111b21] text-[#667781] text-sm">
-        Loading PulseChat...
-      </div>
-    );
+  if (!authReady) {
+    return <PulseChatLoadingScreen label="Initializing secure session..." />;
   }
 
-  if (firebaseUser && !profileReady && authError) {
+  if (firebaseUser && !profileReady && !authError && !previewMode) {
+    return <PulseChatLoadingScreen label="Syncing your PulseChat profile..." />;
+  }
+
+  if (firebaseUser && !profileReady && authError && !previewMode) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#eae6df] dark:bg-[#111b21] p-6">
         <div className="max-w-md w-full bg-white dark:bg-[#202c33] rounded-xl shadow-md p-6 border border-[#e9edef] dark:border-[#2a3942]">
@@ -746,18 +862,25 @@ function PulseChatRoot() {
           <p className="text-sm text-[#667781] dark:text-[#8696a0] mb-4 break-words">
             {authError}
           </p>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => setProfileRetryNonce((n) => n + 1)}
-              className="px-4 py-2 rounded-full bg-[#00a884] text-white text-sm font-medium hover:bg-[#008f6f] transition-colors"
+              className="px-4 py-2 rounded-full bg-[#00a884] text-white text-sm font-medium hover:bg-[#008f6f] transition-colors cursor-pointer"
             >
               Retry
             </button>
             <button
               type="button"
+              onClick={() => setPreviewMode(true)}
+              className="px-4 py-2 rounded-full border border-[#d1d7db] dark:border-[#3b4a54] text-sm font-medium text-[#008069] dark:text-[#00a884] cursor-pointer"
+            >
+              Open Offline Preview
+            </button>
+            <button
+              type="button"
               onClick={() => void handleSignOut()}
-              className="px-4 py-2 rounded-full border border-[#d1d7db] dark:border-[#3b4a54] text-sm font-medium text-[#54656f] dark:text-[#aebac1]"
+              className="px-4 py-2 rounded-full border border-[#d1d7db] dark:border-[#3b4a54] text-sm font-medium text-[#54656f] dark:text-[#aebac1] cursor-pointer"
             >
               Sign Out
             </button>
@@ -773,6 +896,7 @@ function PulseChatRoot() {
         onGoogleSignIn={handleGoogleSignIn}
         onPhoneVerifiedSignIn={handlePhoneVerifiedSignIn}
         onEnterPreview={() => setPreviewMode(true)}
+        onClearAuthError={() => setAuthError(null)}
         authError={authError}
       />
     );
@@ -833,13 +957,30 @@ function PulseChatRoot() {
   return (
     <MediaLibraryProvider firebaseUser={profileReady ? firebaseUser : null}>
       <SharedStickerPackParamSync encodedParam={initialParams.stickerPack} />
-      {resolvedPlatform === 'android' ? (
-        <AndroidApp {...sharedProps} />
-      ) : resolvedPlatform === 'ios' ? (
-        <IPhoneApp {...sharedProps} />
-      ) : (
-        <WebDesktopApp {...sharedProps} />
+      {(!isOnline || (firebaseUser && chatsSyncing)) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-0 left-0 right-0 z-50 px-3 py-1 text-center text-[11.5px] font-medium pointer-events-none ${
+            !isOnline
+              ? 'bg-amber-600/95 text-white'
+              : 'bg-[#008069]/95 text-white'
+          }`}
+        >
+          {!isOnline
+            ? "You're offline — showing cached view. Messaging will resume when reconnected."
+            : 'Syncing chats...'}
+        </div>
       )}
+      <Suspense fallback={<PulseChatLoadingScreen label="Loading interface..." />}>
+        {resolvedPlatform === 'android' ? (
+          <AndroidApp {...sharedProps} />
+        ) : resolvedPlatform === 'ios' ? (
+          <IPhoneApp {...sharedProps} />
+        ) : (
+          <WebDesktopApp {...sharedProps} />
+        )}
+      </Suspense>
     </MediaLibraryProvider>
   );
 }

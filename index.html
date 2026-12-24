@@ -12,9 +12,76 @@
     <meta name="theme-color" content="#00a884" />
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/icon-512.png" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background-color: #0b141a;
+      }
+      @media (prefers-color-scheme: light) {
+        html,
+        body {
+          background-color: #f0f2f5;
+        }
+        .pc-boot {
+          background: #f0f2f5;
+          color: #111b21;
+        }
+        .pc-boot-sub {
+          color: #667781;
+        }
+        .pc-boot-track {
+          background: #d1d7db;
+        }
+      }
+      .pc-boot {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #0b141a;
+        color: #e9edef;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .pc-boot-sub {
+        font-size: 13px;
+        color: #8696a0;
+      }
+      .pc-boot-track {
+        width: 150px;
+        height: 3px;
+        border-radius: 999px;
+        background: #202c33;
+        overflow: hidden;
+      }
+      .pc-boot-bar {
+        width: 45%;
+        height: 100%;
+        border-radius: 999px;
+        background: #00a884;
+        animation: pcBootSlide 1.15s ease-in-out infinite;
+      }
+      @keyframes pcBootSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(240%); }
+      }
+    </style>
   </head>
   <body class="antialiased selection:bg-[#00a884]/20">
-    <div id="root"></div>
+    <div id="root">
+      <div class="pc-boot" aria-live="polite">
+        <svg width="52" height="52" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M24 4C12.954 4 4 12.735 4 23.51c0 3.74 1.078 7.235 2.946 10.203L4.4 43.2l9.776-2.517A20.14 20.14 0 0 0 24 43.02c11.046 0 20-8.735 20-19.51C44 12.735 35.046 4 24 4Z" fill="#00a884" />
+          <path d="M12.5 24h4.5l2.7-6.8 4.4 13.6 3.7-9.6 2.2 2.8H35.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div style="font-size:18px;font-weight:600;letter-spacing:0.2px;">PulseChat</div>
+        <div class="pc-boot-track"><div class="pc-boot-bar"></div></div>
+        <div class="pc-boot-sub">Loading PulseChat...</div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

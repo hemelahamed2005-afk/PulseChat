@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Ban, CheckCircle2, Phone, ShieldCheck } from 'lucide-react';
 import type { BlockedUser, DiscoverabilityMode, UserProfile } from '../../types/chat';
+import { StorageSettingsSection } from '../settings/StorageSettingsSection';
 
 interface PrivacySettingsSectionProps {
   profile: UserProfile;
@@ -160,6 +161,8 @@ export const PrivacySettingsSection: React.FC<PrivacySettingsSectionProps> = ({
           </div>
         )}
       </div>
+      {/* Storage & Cache */}
+      <StorageSettingsSection variant={variant} />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -27,4 +27,9 @@ function readApiBaseUrl() {
 contextBridge.exposeInMainWorld('__PULSECHAT_CONFIG__', {
   platform: 'electron',
   apiBaseUrl: readApiBaseUrl(),
+});
+
+contextBridge.exposeInMainWorld('__PULSECHAT_STORAGE__', {
+  getStats: () => ipcRenderer.invoke('pulsechat:get-cache-stats'),
+  clearCache: () => ipcRenderer.invoke('pulsechat:clear-cache'),
 });

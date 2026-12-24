@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseChat</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b141a;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: #e9edef;
+        user-select: none;
+        -webkit-app-region: drag;
+      }
+      .shell {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #202c33;
+        border-radius: 16px;
+        background: radial-gradient(circle at 50% 25%, #11242b 0%, #0b141a 70%);
+        padding: 24px;
+      }
+      .logo {
+        width: 68px;
+        height: 68px;
+        margin-bottom: 16px;
+        filter: drop-shadow(0 8px 20px rgba(0, 168, 132, 0.28));
+        animation: pulseScale 1.8s ease-in-out infinite;
+      }
+      .title {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+        margin: 0 0 6px;
+      }
+      .status {
+        font-size: 13px;
+        color: #8696a0;
+        margin: 0 0 22px;
+        min-height: 18px;
+        text-align: center;
+      }
+      .track {
+        width: 180px;
+        height: 4px;
+        border-radius: 999px;
+        background: #202c33;
+        overflow: hidden;
+      }
+      .bar {
+        width: 45%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #00a884, #34d399);
+        animation: slide 1.25s ease-in-out infinite;
+      }
+      @keyframes slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(240%);
+        }
+      }
+      @keyframes pulseScale {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.04);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <svg class="logo" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path
+          d="M24 4C12.954 4 4 12.735 4 23.51c0 3.74 1.078 7.235 2.946 10.203L4.4 43.2l9.776-2.517A20.14 20.14 0 0 0 24 43.02c11.046 0 20-8.735 20-19.51C44 12.735 35.046 4 24 4Z"
+          fill="#00a884"
+        />
+        <path
+          d="M12.5 24h4.5l2.7-6.8 4.4 13.6 3.7-9.6 2.2 2.8H35.5"
+          stroke="#FFFFFF"
+          stroke-width="3.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <h1 class="title">PulseChat</h1>
+      <p class="status" id="statusText">Starting PulseChat...</p>
+      <div class="track" aria-hidden="true">
+        <div class="bar"></div>
+      </div>
+    </div>
+    <script>
+      window.__setSplashStatus = function (msg) {
+        var el = document.getElementById('statusText');
+        if (el && typeof msg === 'string') {
+          el.textContent = msg;
+        }
+      };
+    </script>
+  </body>
+</html>

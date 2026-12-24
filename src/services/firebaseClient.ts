@@ -4,9 +4,11 @@ import {
   getAuth,
   GoogleAuthProvider,
   linkWithPhoneNumber,
+  OAuthProvider,
   onAuthStateChanged,
   RecaptchaVerifier,
   sendEmailVerification,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
@@ -69,6 +71,7 @@ import {
   type ReceiptStatus,
 } from '../utils/messaging';
 import { formatWhatsAppTime } from '../utils/platform';
+import { shouldUseNativeAndroidGoogleSignIn } from '../utils/authErrors';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -143,21 +146,73 @@ export function subscribeAuth(cb: (user: User | null) => void): Unsubscribe {
   return onAuthStateChanged(auth, cb);
 }
 
+function createCodedAuthError(code: string, message: string): Error & { code: string } {
+  const err = new Error(message) as Error & { code: string };
+  err.code = code;
+  return err;
+}
+
 export async function signInWithGoogle(): Promise<User> {
+  const cap = typeof window !== 'undefined' ? window.Capacitor : undefined;
+
+  if (shouldUseNativeAndroidGoogleSignIn(cap)) {
+    const nativePlugin = cap?.Plugins?.PulseChatGoogleAuth;
+    if (!nativePlugin || typeof nativePlugin.signIn !== 'function') {
+      throw createCodedAuthError(
+        'NATIVE_GOOGLE_AUTH_UNAVAILABLE',
+        'Native Android Google Sign-In plugin is unavailable in this APK build.'
+      );
+    }
+    const response = await nativePlugin.signIn({
+      serverClientId: firebaseConfig.oAuthClientId,
+    });
+    const idToken = typeof response?.idToken === 'string' ? response.idToken.trim() : '';
+    const rawNonce = typeof response?.rawNonce === 'string' ? response.rawNonce.trim() : '';
+    if (!idToken || !rawNonce) {
+      throw createCodedAuthError(
+        'GOOGLE_AUTH_FAILED',
+        'Google Sign-In did not return a valid ID token and nonce.'
+      );
+    }
+    const credential = new OAuthProvider('google.com').credential({
+      idToken,
+      rawNonce,
+    });
+    const cred = await signInWithCredential(auth, credential);
+    return cred.user;
+  }
+
+  if (typeof window !== 'undefined' && window.location?.protocol === 'app:') {
+    throw createCodedAuthError(
+      'ELECTRON_HOSTED_REQUIRED',
+      'Google Sign-In requires running PulseChat Desktop against your authorized HTTPS URL.'
+    );
+  }
+
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
 }
+
+const pendingEmailDisplayNames = new Map<string, string>();
 
 export async function registerWithEmailPassword(
   displayName: string,
   email: string,
   password: string
 ): Promise<User> {
+  const cleanEmail = email.trim();
+  const normalizedKey = cleanEmail.toLowerCase();
   const cleanName = displayName.trim().slice(0, 80) || 'PulseChat User';
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
-  await sendEmailVerification(cred.user).catch(() => {});
-  return cred.user;
+  pendingEmailDisplayNames.set(normalizedKey, cleanName);
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+    await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+    await sendEmailVerification(cred.user).catch(() => {});
+    return cred.user;
+  } finally {
+    // Give onAuthStateChanged a moment to consume the name before cleanup.
+    setTimeout(() => pendingEmailDisplayNames.delete(normalizedKey), 5000);
+  }
 }
 
 export async function signInWithEmailPassword(email: string, password: string): Promise<User> {
@@ -191,6 +246,10 @@ export async function linkFirebasePhoneOtp(
 }
 
 export async function signOutAccount(): Promise<void> {
+  const cap = typeof window !== 'undefined' ? window.Capacitor : undefined;
+  if (shouldUseNativeAndroidGoogleSignIn(cap)) {
+    await cap?.Plugins?.PulseChatGoogleAuth?.signOut?.().catch(() => {});
+  }
   await signOut(auth);
 }
 
@@ -234,7 +293,12 @@ export async function ensureUserProfileAndSeed(user: User): Promise<UserProfile>
   }
 
   const phoneFromAuth = (user.phoneNumber || '').trim().slice(0, 32);
-  const rawDisplayName = (user.displayName || phoneFromAuth || 'PulseChat User').trim();
+  const emailKey = (user.email || '').trim().toLowerCase();
+  const pendingName = emailKey ? pendingEmailDisplayNames.get(emailKey) : undefined;
+  if (emailKey && pendingName) {
+    pendingEmailDisplayNames.delete(emailKey);
+  }
+  const rawDisplayName = (user.displayName || pendingName || phoneFromAuth || 'PulseChat User').trim();
   const profile: UserProfile = {
     uid: user.uid,
     email: (user.email || '').trim().slice(0, 254),

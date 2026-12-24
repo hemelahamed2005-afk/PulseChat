@@ -1,7 +1,8 @@
 {
-  "name": "react-example",
+  "name": "pulsechat",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "PulseChat Messaging App",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,7 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js release",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/server/cortexService.test.ts src/server/directoryService.test.ts src/server/gifService.test.ts src/data/stickerPacks.test.ts src/data/note7Emojis.test.ts src/utils/platform.test.ts src/utils/messaging.test.ts src/utils/phone.test.ts src/utils/quota.test.ts src/utils/apiConfig.test.ts",
+    "test": "node --import tsx --test src/server/cortexService.test.ts src/server/directoryService.test.ts src/server/gifService.test.ts src/data/stickerPacks.test.ts src/data/note7Emojis.test.ts src/utils/platform.test.ts src/utils/messaging.test.ts src/utils/phone.test.ts src/utils/quota.test.ts src/utils/apiConfig.test.ts src/utils/authErrors.test.ts src/utils/network.test.ts src/utils/imageCache.test.ts",
     "native:config": "node scripts/prepare-native-config.mjs",
     "electron:dev": "npm run build && npm run native:config && electron .",
     "electron:pack": "npm run build && npm run native:config && electron-builder --dir",

@@ -9,11 +9,16 @@ import {
   sendFirebasePhoneSignInOtp,
   signInWithEmailPassword,
 } from '../../services/firebaseClient';
+import {
+  extractFirebaseAuthCode,
+  formatEmailAuthError,
+} from '../../utils/authErrors';
 
 interface SignInScreenProps {
   onGoogleSignIn: () => Promise<void>;
   onPhoneVerifiedSignIn?: (normalizedPhone: string) => Promise<void>;
   onEnterPreview: () => void;
+  onClearAuthError?: () => void;
   authError: string | null;
 }
 
@@ -21,6 +26,7 @@ export function SignInScreen({
   onGoogleSignIn,
   onPhoneVerifiedSignIn,
   onEnterPreview,
+  onClearAuthError,
   authError,
 }: SignInScreenProps) {
   const [authTab, setAuthTab] = useState<'email' | 'google' | 'phone'>('email');
@@ -29,7 +35,16 @@ export function SignInScreen({
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailProviderDisabled, setEmailProviderDisabled] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+
+  const switchAuthTab = (tab: 'email' | 'google' | 'phone') => {
+    setAuthTab(tab);
+    setEmailError(null);
+    setPhoneError(null);
+    setEmailProviderDisabled(false);
+    onClearAuthError?.();
+  };
 
   // Phone OTP Sign-In state (Firebase Phone Auth — supports free Firebase Console test numbers)
   const [countryCode, setCountryCode] = useState('+880');
@@ -51,6 +66,8 @@ export function SignInScreen({
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setEmailError(null);
+    setEmailProviderDisabled(false);
+    onClearAuthError?.();
     const email = emailInput.trim();
     if (!email || !email.includes('@')) {
       setEmailError('Please enter a valid email address.');
@@ -73,18 +90,11 @@ export function SignInScreen({
         await signInWithEmailPassword(email, passwordInput);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Email authentication failed.';
-      if (msg.includes('auth/operation-not-allowed')) {
-        setEmailError(
-          'Email/Password sign-in is not yet enabled in Firebase Console (Authentication -> Sign-in method -> Email/Password).'
-        );
-      } else if (msg.includes('auth/email-already-in-use')) {
-        setEmailError('An account with this email already exists. Switch to Sign In.');
-      } else if (msg.includes('auth/invalid-credential') || msg.includes('auth/wrong-password')) {
-        setEmailError('Incorrect email or password.');
-      } else {
-        setEmailError(msg);
+      const code = extractFirebaseAuthCode(err);
+      if (code === 'auth/operation-not-allowed') {
+        setEmailProviderDisabled(true);
       }
+      setEmailError(formatEmailAuthError(err, emailMode));
     } finally {
       setSigningIn(false);
     }
@@ -173,7 +183,7 @@ export function SignInScreen({
               <div className="inline-flex flex-wrap rounded-lg bg-[#f0f2f5] dark:bg-[#111b21] p-1 gap-1">
                 <button
                   type="button"
-                  onClick={() => setAuthTab('email')}
+                  onClick={() => switchAuthTab('email')}
                   className={`px-3.5 py-1.5 rounded-md text-[13.5px] font-medium transition-colors flex items-center gap-1.5 ${
                     authTab === 'email'
                       ? 'bg-white dark:bg-[#202c33] text-[#008069] dark:text-[#00a884] shadow-xs'
@@ -185,7 +195,7 @@ export function SignInScreen({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuthTab('google')}
+                  onClick={() => switchAuthTab('google')}
                   className={`px-3.5 py-1.5 rounded-md text-[13.5px] font-medium transition-colors ${
                     authTab === 'google'
                       ? 'bg-white dark:bg-[#202c33] text-[#008069] dark:text-[#00a884] shadow-xs'
@@ -196,7 +206,7 @@ export function SignInScreen({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuthTab('phone')}
+                  onClick={() => switchAuthTab('phone')}
                   className={`px-3.5 py-1.5 rounded-md text-[13.5px] font-medium transition-colors flex items-center gap-1.5 ${
                     authTab === 'phone'
                       ? 'bg-white dark:bg-[#202c33] text-[#008069] dark:text-[#00a884] shadow-xs'
@@ -221,6 +231,7 @@ export function SignInScreen({
                       onClick={() => {
                         setEmailMode((m) => (m === 'signin' ? 'signup' : 'signin'));
                         setEmailError(null);
+                        setEmailProviderDisabled(false);
                       }}
                       className="font-semibold text-[#008069] dark:text-[#00a884] hover:underline"
                     >
@@ -254,12 +265,21 @@ export function SignInScreen({
                     className="w-full rounded-lg border border-[#d1d7db] dark:border-[#3b4a54] bg-white dark:bg-[#111b21] px-3 py-2.5 text-[14px] text-[#111b21] dark:text-[#e9edef] outline-none focus:border-[#00a884]"
                   />
 
-                  {(emailError || authError) && (
+                  {emailError && (
                     <div
                       role="alert"
-                      className="p-2.5 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300"
+                      className="p-3 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 space-y-2"
                     >
-                      {emailError || authError}
+                      <p>{emailError}</p>
+                      {emailProviderDisabled && (
+                        <button
+                          type="button"
+                          onClick={() => switchAuthTab('google')}
+                          className="font-semibold underline text-[#008069] dark:text-[#00a884] cursor-pointer"
+                        >
+                          Use Google Account instead
+                        </button>
+                      )}
                     </div>
                   )}
 

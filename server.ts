@@ -742,6 +742,98 @@ async function startServer(): Promise<void> {
     }
   );
 
+  app.get('/download/icon.ico', (_req: Request, res: Response) => {
+    const filePath = path.resolve(process.cwd(), 'build', 'icon.ico');
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('build/icon.ico not found.');
+      return;
+    }
+    res.setHeader('Content-Type', 'image/x-icon');
+    res.setHeader('Content-Disposition', 'attachment; filename="icon.ico"');
+    res.sendFile(filePath);
+  });
+
+  app.get('/download/icon.png', (_req: Request, res: Response) => {
+    const filePath = path.resolve(process.cwd(), 'build', 'icon.png');
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('build/icon.png not found.');
+      return;
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Disposition', 'attachment; filename="icon.png"');
+    res.sendFile(filePath);
+  });
+
+  // Strict static allowlist for downloadable recovery & upgrade package files (no user-controlled paths).
+  const RECOVERY_DOWNLOADS: Record<string, { relPath: string; contentType: string; filename: string }> = {
+    'pulsechat-recovery-upgrade-package.zip': {
+      relPath: 'downloads/pulsechat-recovery-upgrade-package.zip',
+      contentType: 'application/zip',
+      filename: 'pulsechat-recovery-upgrade-package.zip',
+    },
+    'CHANGELOG.md': {
+      relPath: 'CHANGELOG.md',
+      contentType: 'text/markdown; charset=utf-8',
+      filename: 'CHANGELOG.md',
+    },
+    'RECOVERY_GUIDE.md': {
+      relPath: 'RECOVERY_GUIDE.md',
+      contentType: 'text/markdown; charset=utf-8',
+      filename: 'RECOVERY_GUIDE.md',
+    },
+    'BUILD_SECRETS.md': {
+      relPath: 'BUILD_SECRETS.md',
+      contentType: 'text/markdown; charset=utf-8',
+      filename: 'BUILD_SECRETS.md',
+    },
+    '.env.example': {
+      relPath: '.env.example',
+      contentType: 'text/plain; charset=utf-8',
+      filename: '.env.example',
+    },
+    'build-android.yml': {
+      relPath: '.github/workflows/build-android.yml',
+      contentType: 'text/yaml; charset=utf-8',
+      filename: 'build-android.yml',
+    },
+    'build-windows.yml': {
+      relPath: '.github/workflows/build-windows.yml',
+      contentType: 'text/yaml; charset=utf-8',
+      filename: 'build-windows.yml',
+    },
+    'electron-builder.yml': {
+      relPath: 'electron-builder.yml',
+      contentType: 'text/yaml; charset=utf-8',
+      filename: 'electron-builder.yml',
+    },
+    'package.json': {
+      relPath: 'package.json',
+      contentType: 'application/json; charset=utf-8',
+      filename: 'package.json',
+    },
+  };
+
+  app.get('/download/:file', (req: Request, res: Response) => {
+    const key = String(req.params.file || '');
+    const entry = Object.prototype.hasOwnProperty.call(RECOVERY_DOWNLOADS, key)
+      ? RECOVERY_DOWNLOADS[key]
+      : null;
+    if (!entry) {
+      res.status(404).send('Download not found.');
+      return;
+    }
+    const rootDir = path.resolve(process.cwd());
+    const filePath = path.resolve(rootDir, entry.relPath);
+    if (!filePath.startsWith(rootDir + path.sep) || !fs.existsSync(filePath)) {
+      res.status(404).send('Requested file is unavailable.');
+      return;
+    }
+    res.setHeader('Content-Type', entry.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${entry.filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(filePath, { dotfiles: 'allow' });
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const vite = await createViteServer({

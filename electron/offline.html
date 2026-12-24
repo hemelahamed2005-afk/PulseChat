@@ -79,7 +79,7 @@
         />
       </svg>
       <h1>Unable to reach PulseChat</h1>
-      <p>Check your internet connection and retry connecting to the PulseChat server, or open the bundled local app.</p>
+      <p id="offlineDesc">Check your internet connection and retry connecting to the PulseChat server, or open the bundled local app.</p>
       <div class="actions">
         <button class="primary" id="retryBtn" type="button">Retry Connection</button>
         <button class="secondary" id="localBtn" type="button">Open Bundled App</button>
@@ -89,15 +89,26 @@
       const params = new URLSearchParams(window.location.search);
       const serverUrl = params.get('serverUrl') || '';
       const localUrl = params.get('localUrl') || 'app://pulsechat/index.html';
-      document.getElementById('retryBtn').addEventListener('click', () => {
+      const reason = params.get('reason') || '';
+      const descEl = document.getElementById('offlineDesc');
+      if (reason && descEl) {
+        descEl.textContent = reason + ' You can retry connecting or open the bundled local app.';
+      }
+      function retryNow() {
         if (/^https?:\/\//i.test(serverUrl)) {
           window.location.href = serverUrl;
         } else {
           window.location.href = localUrl;
         }
-      });
+      }
+      document.getElementById('retryBtn').addEventListener('click', retryNow);
       document.getElementById('localBtn').addEventListener('click', () => {
         window.location.href = localUrl;
+      });
+      window.addEventListener('online', () => {
+        if (descEl) {
+          descEl.textContent = 'Internet connection restored. Click Retry Connection to reconnect.';
+        }
       });
     </script>
   </body>
