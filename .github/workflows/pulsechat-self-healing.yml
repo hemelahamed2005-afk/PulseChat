@@ -25,7 +25,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: pulsechat-self-heal-\${{ github.event.workflow_run.head_sha || github.sha }}
+  group: pulsechat-self-heal-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -35,26 +35,27 @@ jobs:
     permissions:
       contents: read
     outputs:
-      trusted_sha: \${{ steps.check.outputs.trusted_sha }}
-      mode: \${{ steps.check.outputs.mode }}
-      run_builds: \${{ steps.check.outputs.run_builds }}
-      server_url: \${{ steps.check.outputs.server_url }}
+      trusted_sha: ${{ steps.check.outputs.trusted_sha }}
+      mode: ${{ steps.check.outputs.mode }}
+      run_builds: ${{ steps.check.outputs.run_builds }}
+      server_url: ${{ steps.check.outputs.server_url }}
     steps:
       - name: Validate event and trusted source revision
         id: check
         env:
-          EVENT_NAME: \${{ github.event_name }}
-          REPO: \${{ github.repository }}
-          DEFAULT_BRANCH: \${{ github.event.repository.default_branch || 'main' }}
-          RUN_REPO: \${{ github.event.workflow_run.repository.full_name }}
-          RUN_BRANCH: \${{ github.event.workflow_run.head_branch }}
-          RUN_SHA: \${{ github.event.workflow_run.head_sha }}
-          RUN_CONCLUSION: \${{ github.event.workflow_run.conclusion }}
-          RUN_WORKFLOW: \${{ github.event.workflow_run.name }}
-          INPUT_MODE: \${{ inputs.mode }}
-          INPUT_BUILDS: \${{ inputs.run_parallel_builds }}
-          INPUT_URL: \${{ inputs.server_url }}
-          VAR_URL: \${{ vars.PULSECHAT_SERVER_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_WORKFLOW: ${{ github.event.workflow_run.name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_BUILDS: ${{ inputs.run_parallel_builds }}
+          INPUT_URL: ${{ inputs.server_url }}
+          VAR_URL: ${{ vars.PULSECHAT_SERVER_URL }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_run" ]; then
@@ -67,12 +68,12 @@ jobs:
             SHA="$RUN_SHA"; MODE="diagnose"; BUILDS="false"
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] || { echo "Manual runs only allowed on default branch"; exit 1; }
-            SHA="$GITHUB_SHA"; MODE="\${INPUT_MODE:-diagnose}"; BUILDS="\${INPUT_BUILDS:-false}"
+            SHA="$GITHUB_SHA"; MODE="${INPUT_MODE:-diagnose}"; BUILDS="${INPUT_BUILDS:-false}"
             [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid source SHA"; exit 1; }
           else
             echo "Unsupported event"; exit 1
           fi
-          RAW="\${INPUT_URL:-$VAR_URL}"
+          RAW="${INPUT_URL:-$VAR_URL}"
           URL="$(node -e 'try{const u=new URL((process.argv[1]||"").trim());if(u.protocol==="https:"&&!u.username&&!u.password)process.stdout.write(u.origin)}catch{}' -- "$RAW")"
           if [ -n "$RAW" ] && [ -z "$URL" ]; then echo "server_url must be HTTPS"; exit 1; fi
           echo "trusted_sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -87,13 +88,13 @@ jobs:
     permissions:
       contents: read
     outputs:
-      all_passed: \${{ steps.result.outputs.all_passed }}
-      repairs: \${{ steps.result.outputs.repairs }}
+      all_passed: ${{ steps.result.outputs.all_passed }}
+      repairs: ${{ steps.result.outputs.repairs }}
     steps:
       - name: Checkout immutable trusted revision
         uses: actions/checkout@v4
         with:
-          ref: \${{ needs.validate.outputs.trusted_sha }}
+          ref: ${{ needs.validate.outputs.trusted_sha }}
           persist-credentials: false
 
       - name: Setup Node.js 22
@@ -109,8 +110,8 @@ jobs:
 
       - name: Run diagnostics, tests and production build
         env:
-          PULSECHAT_HEALTH_URL: \${{ needs.validate.outputs.server_url }}
-        run: node scripts/self-heal/diagnose-and-repair.mjs --mode=\${{ needs.validate.outputs.mode }}
+          PULSECHAT_HEALTH_URL: ${{ needs.validate.outputs.server_url }}
+        run: node scripts/self-heal/diagnose-and-repair.mjs --mode=${{ needs.validate.outputs.mode }}
 
       - name: Extract verified summary
         id: result
@@ -134,10 +135,10 @@ jobs:
           git diff --binary > self-healing-repair.patch || true
           {
             echo "## PulseChat Self-Healing"
-            echo "- Source revision: \${{ needs.validate.outputs.trusted_sha }}"
-            echo "- Mode: \${{ needs.validate.outputs.mode }}"
-            echo "- All checks passed: \${{ steps.result.outputs.all_passed || 'false' }}"
-            echo "- Local repairs: \${{ steps.result.outputs.repairs || '0' }}"
+            echo "- Source revision: ${{ needs.validate.outputs.trusted_sha }}"
+            echo "- Mode: ${{ needs.validate.outputs.mode }}"
+            echo "- All checks passed: ${{ steps.result.outputs.all_passed || 'false' }}"
+            echo "- Local repairs: ${{ steps.result.outputs.repairs || '0' }}"
             echo "- No repository changes were pushed."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -160,8 +161,8 @@ jobs:
       contents: read
     uses: ./.github/workflows/build-android.yml
     with:
-      checkout_ref: \${{ needs.validate.outputs.trusted_sha }}
-      server_url: \${{ needs.validate.outputs.server_url }}
+      checkout_ref: ${{ needs.validate.outputs.trusted_sha }}
+      server_url: ${{ needs.validate.outputs.server_url }}
       hosted_mode: true
       build_release_unsigned: true
       allow_signing_secrets: false
@@ -173,6 +174,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/build-windows.yml
     with:
-      checkout_ref: \${{ needs.validate.outputs.trusted_sha }}
-      server_url: \${{ needs.validate.outputs.server_url }}
+      checkout_ref: ${{ needs.validate.outputs.trusted_sha }}
+      server_url: ${{ needs.validate.outputs.server_url }}
       allow_signing_secrets: false
