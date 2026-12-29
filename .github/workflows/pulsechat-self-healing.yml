@@ -1,0 +1,292 @@
+name: PulseChat Self-Healing Automation
+
+on:
+  workflow_run:
+    workflows:
+      - 'Build Android APK'
+      - 'Build Windows EXE'
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Diagnosis only, or apply safe local repairs and upload a review patch'
+        required: false
+        default: 'diagnose'
+        type: choice
+        options:
+          - diagnose
+          - diagnose-and-repair
+      run_parallel_builds:
+        description: 'Run unsigned Android and Windows verification builds when no repairs are needed'
+        required: false
+        default: false
+        type: boolean
+      build_release_unsigned:
+        description: 'Also build the unsigned Android release APK (R8/ProGuard)'
+        required: false
+        default: true
+        type: boolean
+      server_url:
+        description: 'Optional shared PulseChat HTTPS backend URL'
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: pulsechat-self-healing
+  cancel-in-progress: false
+
+jobs:
+  validate_trigger:
+    name: Validate trusted trigger and commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      allowed: ${{ steps.check.outputs.allowed }}
+      reason: ${{ steps.check.outputs.reason }}
+      trusted_sha: ${{ steps.check.outputs.trusted_sha }}
+      target_branch: ${{ steps.check.outputs.target_branch }}
+      run_mode: ${{ steps.check.outputs.run_mode }}
+      want_rebuild: ${{ steps.check.outputs.want_rebuild }}
+      release_unsigned: ${{ steps.check.outputs.release_unsigned }}
+      safe_server_url: ${{ steps.check.outputs.safe_server_url }}
+    steps:
+      - name: Validate origin, repository, default branch and immutable SHA
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CURRENT_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          DISPATCH_REF: ${{ github.ref_name }}
+          DISPATCH_SHA: ${{ github.sha }}
+          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WR_EVENT: ${{ github.event.workflow_run.event }}
+          WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WR_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_REBUILD: ${{ inputs.run_parallel_builds }}
+          INPUT_RELEASE: ${{ inputs.build_release_unsigned }}
+          INPUT_SERVER_URL: ${{ inputs.server_url }}
+        run: |
+          deny() {
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "reason=$1" >> "$GITHUB_OUTPUT"
+            echo "trusted_sha=" >> "$GITHUB_OUTPUT"
+            echo "target_branch=" >> "$GITHUB_OUTPUT"
+            echo "run_mode=diagnose" >> "$GITHUB_OUTPUT"
+            echo "want_rebuild=false" >> "$GITHUB_OUTPUT"
+            echo "release_unsigned=false" >> "$GITHUB_OUTPUT"
+            echo "safe_server_url=https://pulsechat-xu9f.onrender.com" >> "$GITHUB_OUTPUT"
+            echo "Blocked: $1"
+            exit 0
+          }
+
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            [ "$WR_CONCLUSION" = "failure" ] || deny "Upstream build did not fail."
+            case "$WR_EVENT" in push|workflow_dispatch) ;; *) deny "Untrusted upstream event: $WR_EVENT" ;; esac
+            [ "$WR_HEAD_REPO" = "$CURRENT_REPO" ] || deny "Upstream run came from another repository."
+            [ "$WR_HEAD_BRANCH" = "$DEFAULT_BRANCH" ] || deny "Upstream run was not on the default branch."
+            if ! printf '%s' "$WR_HEAD_SHA" | grep -qE '^[0-9a-f]{40}$'; then
+              deny "Invalid upstream commit SHA."
+            fi
+            TRUSTED_SHA="$WR_HEAD_SHA"
+            RUN_MODE="diagnose"
+            WANT_REBUILD="false"
+            RELEASE_UNSIGNED="false"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            [ "$DISPATCH_REF" = "$DEFAULT_BRANCH" ] || deny "Manual runs are allowed only on the default branch."
+            if ! printf '%s' "$DISPATCH_SHA" | grep -qE '^[0-9a-f]{40}$'; then
+              deny "Invalid manual dispatch SHA."
+            fi
+            TRUSTED_SHA="$DISPATCH_SHA"
+            RUN_MODE="$INPUT_MODE"
+            [ "$RUN_MODE" = "diagnose-and-repair" ] || RUN_MODE="diagnose"
+            WANT_REBUILD="$INPUT_REBUILD"
+            RELEASE_UNSIGNED="$INPUT_RELEASE"
+          else
+            deny "Unsupported event: $EVENT_NAME"
+          fi
+
+          SAFE_URL="https://pulsechat-xu9f.onrender.com"
+          if [ -n "$INPUT_SERVER_URL" ]; then
+            SAFE_URL="$(node -e 'try { const u=new URL((process.argv[1]||"").trim()); if(u.protocol==="https:" && !u.username && !u.password) process.stdout.write(u.origin); } catch {}' -- "$INPUT_SERVER_URL")"
+            [ -n "$SAFE_URL" ] || deny "server_url must be a valid HTTPS origin without credentials."
+          fi
+
+          {
+            echo "allowed=true"
+            echo "reason=Trusted default-branch commit validated"
+            echo "trusted_sha=$TRUSTED_SHA"
+            echo "target_branch=$DEFAULT_BRANCH"
+            echo "run_mode=$RUN_MODE"
+            echo "want_rebuild=$WANT_REBUILD"
+            echo "release_unsigned=$RELEASE_UNSIGNED"
+            echo "safe_server_url=$SAFE_URL"
+          } >> "$GITHUB_OUTPUT"
+
+  diagnose:
+    name: Diagnose, scan secrets and prepare review patch
+    needs: validate_trigger
+    if: needs.validate_trigger.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      repairs_count: ${{ steps.heal.outputs.repairs_count }}
+      all_passed: ${{ steps.heal.outputs.all_passed }}
+      manual_issues: ${{ steps.heal.outputs.manual_issues }}
+    steps:
+      - name: Checkout validated immutable commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.validate_trigger.outputs.trusted_sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
+        with:
+          node-version: 22
+
+      - name: Scan repository for private secrets (redacted)
+        run: |
+          node scripts/self-heal/secret-scan.mjs \
+            --mode=repo \
+            --report-md=repo-secret-scan.md \
+            --report-json=repo-secret-scan.json
+
+      - name: Install dependencies (unprivileged job)
+        run: npm install --no-audit --no-fund
+
+      - name: Run diagnosis, optional safe repairs, tests and production build
+        id: heal
+        env:
+          HEAL_MODE: ${{ needs.validate_trigger.outputs.run_mode }}
+          TARGET_BRANCH: ${{ needs.validate_trigger.outputs.target_branch }}
+          PULSECHAT_HEALTH_URL: ${{ needs.validate_trigger.outputs.safe_server_url }}
+        run: |
+          node scripts/self-heal/diagnose-and-repair.mjs \
+            --mode="$HEAL_MODE" \
+            --report=SELF_HEALING_REPORT_BN.md \
+            --summary-json=self-healing-summary.json
+
+          node --input-type=commonjs -e '
+            const fs = require("node:fs");
+            const s = JSON.parse(fs.readFileSync("self-healing-summary.json", "utf8"));
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, "repairs_count=" + s.repairsApplied.length + "\n");
+            fs.appendFileSync(out, "all_passed=" + String(s.allPassed) + "\n");
+            fs.appendFileSync(out, "manual_issues=" + s.manualIssues.length + "\n");
+          '
+          cat SELF_HEALING_REPORT_BN.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate repair allowlist and create review-only patch
+        if: steps.heal.outputs.repairs_count != '0' && steps.heal.outputs.all_passed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -N -- electron/runtime-config.json package.json tsconfig.json .gitignore android/gradlew 2>/dev/null || true
+          CHANGED="$(git status --porcelain -uall | sed 's/^...//; s/.* -> //' | grep -vE '^(SELF_HEALING_REPORT_BN\.md|self-healing-summary\.json|repo-secret-scan\.md|repo-secret-scan\.json)$' || true)"
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              electron/runtime-config.json|package.json|tsconfig.json|.gitignore|android/gradlew) ;;
+              *) echo "Blocked repair path: $file" >&2; exit 1 ;;
+            esac
+          done <<< "$CHANGED"
+          git diff -- electron/runtime-config.json package.json tsconfig.json .gitignore android/gradlew > self-heal-review.patch
+          if [ -s self-heal-review.patch ]; then
+            sha256sum self-heal-review.patch > self-heal-review.patch.sha256
+            node scripts/self-heal/secret-scan.mjs --mode=changed --report-md=patch-secret-scan.md
+          fi
+
+      - name: Upload Bengali report and review-only patch
+        if: always()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: PulseChat-Self-Healing-Report
+          path: |
+            SELF_HEALING_REPORT_BN.md
+            self-healing-summary.json
+            repo-secret-scan.md
+            repo-secret-scan.json
+            self-heal-review.patch
+            self-heal-review.patch.sha256
+            patch-secret-scan.md
+          if-no-files-found: warn
+          retention-days: 30
+
+  rebuild_android:
+    name: Unsigned Android APK verification rebuild
+    needs: [validate_trigger, diagnose]
+    if: >-
+      needs.validate_trigger.outputs.allowed == 'true' &&
+      needs.validate_trigger.outputs.want_rebuild == 'true' &&
+      needs.validate_trigger.outputs.run_mode == 'diagnose' &&
+      needs.diagnose.outputs.all_passed == 'true' &&
+      needs.diagnose.outputs.repairs_count == '0'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-android.yml
+    with:
+      checkout_ref: ${{ needs.validate_trigger.outputs.trusted_sha }}
+      server_url: ${{ needs.validate_trigger.outputs.safe_server_url }}
+      hosted_mode: false
+      build_release_unsigned: ${{ needs.validate_trigger.outputs.release_unsigned == 'true' }}
+      allow_signing_secrets: false
+
+  rebuild_windows:
+    name: Unsigned Windows EXE verification rebuild
+    needs: [validate_trigger, diagnose]
+    if: >-
+      needs.validate_trigger.outputs.allowed == 'true' &&
+      needs.validate_trigger.outputs.want_rebuild == 'true' &&
+      needs.validate_trigger.outputs.run_mode == 'diagnose' &&
+      needs.diagnose.outputs.all_passed == 'true' &&
+      needs.diagnose.outputs.repairs_count == '0'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      checkout_ref: ${{ needs.validate_trigger.outputs.trusted_sha }}
+      server_url: ${{ needs.validate_trigger.outputs.safe_server_url }}
+      allow_signing_secrets: false
+
+  final_report:
+    name: Bengali final status
+    needs: [validate_trigger, diagnose, rebuild_android, rebuild_windows]
+    if: always() && needs.validate_trigger.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Publish combined summary
+        env:
+          DIAG_RESULT: ${{ needs.diagnose.result }}
+          ALL_PASSED: ${{ needs.diagnose.outputs.all_passed }}
+          REPAIRS: ${{ needs.diagnose.outputs.repairs_count }}
+          MANUAL_ISSUES: ${{ needs.diagnose.outputs.manual_issues }}
+          ANDROID_RESULT: ${{ needs.rebuild_android.result }}
+          WINDOWS_RESULT: ${{ needs.rebuild_windows.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "# PulseChat Self-Healing — চূড়ান্ত রিপোর্ট"
+            echo ""
+            echo "| পরীক্ষা | ফলাফল |"
+            echo "|---|---|"
+            echo "| ডায়াগনোসিস ও পরীক্ষা | `$DIAG_RESULT` |"
+            echo "| সব পরীক্ষা পাস | `$ALL_PASSED` |"
+            echo "| নিরাপদ মেরামত সংখ্যা | `$REPAIRS` |"
+            echo "| ম্যানুয়াল সমস্যার সংখ্যা | `$MANUAL_ISSUES` |"
+            echo "| Android unsigned rebuild | `$ANDROID_RESULT` |"
+            echo "| Windows unsigned rebuild | `$WINDOWS_RESULT` |"
+            echo ""
+            echo "মেরামতের Patch থাকলে সেটি Artifact থেকে ডাউনলোড করে রিভিউ করুন। কোনো পরিবর্তন main-এ স্বয়ংক্রিয়ভাবে push বা merge করা হয়নি।"
+            echo ""
+            echo "বিস্তারিত Actions run: $RUN_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
