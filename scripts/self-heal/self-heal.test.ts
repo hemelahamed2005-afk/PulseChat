@@ -277,19 +277,19 @@ test('workflow_run self-healing strictly separates untrusted execution from priv
   // Must NEVER checkout mutable workflow_run head_branch
   assert.doesNotMatch(wfText, /ref:\s*.*head_branch/);
   // Must validate event origin, repository, branch, and immutable 40-char head_sha
-  assert.match(wfText, /workflow_run\\.event/);
-  assert.match(wfText, /workflow_run\\.head_repository\\.full_name/);
-  assert.match(wfText, /workflow_run\\.head_branch/);
-  assert.match(wfText, /workflow_run\\.head_sha/);
-  // The automation is intentionally read-only at GitHub level and never receives signing secrets.
-  assert.match(wfText, /^permissions:\\s*\\{\\s*\\}\\s*$/m);
-  assert.match(wfText, /allow_signing_secrets:\\s*false/);
-  assert.doesNotMatch(wfText, /secrets:\\s*inherit/);
+  assert.match(wfText, /workflow_run\.event/);
+  assert.match(wfText, /workflow_run\.head_repository\.full_name/);
+  assert.match(wfText, /workflow_run\.head_branch/);
+  assert.match(wfText, /workflow_run\.head_sha/);
+  // This automation has no GitHub write permission and only uploads a review patch.
+  assert.match(wfText, /^permissions:\s*\{\s*\}\s*$/m);
+  assert.match(wfText, /allow_signing_secrets:\s*false/);
+  assert.doesNotMatch(wfText, /secrets:\s*inherit/);
   assert.doesNotMatch(wfText, /ANDROID_KEYSTORE_BASE64|WINDOWS_CSC_LINK|GOOGLE_SERVICES_JSON_BASE64/);
-  assert.doesNotMatch(wfText, /contents:\\s*write|pull-requests:\\s*write/);
-  assert.match(wfText, /persist-credentials:\\s*false/);
+  assert.doesNotMatch(wfText, /contents:\s*write|pull-requests:\s*write/);
+  assert.match(wfText, /persist-credentials:\s*false/);
   assert.match(wfText, /git diff --binary/);
-  assert.match(wfText, /actions\\/upload-artifact@v4/);
+  assert.match(wfText, /actions\/upload-artifact@v4/);
 
   // Real negative test: health-check must flag vulnerable workflow_run mixing write perms & npm install
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulsechat-wr-vuln-test-'));
