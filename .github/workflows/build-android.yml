@@ -189,7 +189,7 @@ jobs:
 
       - name: Check for optional release signing secrets
         id: signing
-        if: inputs.allow_signing_secrets != false
+        if: github.event_name != 'workflow_call' || inputs.allow_signing_secrets != false
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -203,7 +203,7 @@ jobs:
           fi
 
       - name: Build signed release APK (only when explicitly allowed and configured)
-        if: inputs.allow_signing_secrets != false && steps.signing.outputs.enabled == 'true'
+        if: (github.event_name != 'workflow_call' || inputs.allow_signing_secrets != false) && steps.signing.outputs.enabled == 'true'
         working-directory: android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
