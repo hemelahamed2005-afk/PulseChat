@@ -1,6 +1,33 @@
 name: Build Android APK
 
 on:
+  workflow_call:
+    inputs:
+      checkout_ref:
+        description: 'Commit or branch to build'
+        required: false
+        type: string
+        default: ''
+      server_url:
+        description: 'Optional shared PulseChat HTTPS backend URL'
+        required: false
+        type: string
+        default: ''
+      hosted_mode:
+        description: 'Load hosted PulseChat HTTPS URL directly inside the APK WebView'
+        required: false
+        type: boolean
+        default: false
+      build_release_unsigned:
+        description: 'Build an unsigned minified release APK for verification'
+        required: false
+        type: boolean
+        default: false
+      allow_signing_secrets:
+        description: 'Allow Android signing secrets (disabled for self-healing verification)'
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       server_url:
@@ -11,6 +38,16 @@ on:
         description: 'Load hosted PulseChat HTTPS URL directly inside the APK WebView'
         required: false
         default: false
+        type: boolean
+      build_release_unsigned:
+        description: 'Also build an unsigned minified release APK'
+        required: false
+        default: false
+        type: boolean
+      allow_signing_secrets:
+        description: 'Allow configured Android release signing secrets'
+        required: false
+        default: true
         type: boolean
   push:
     branches:
@@ -43,6 +80,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -141,8 +180,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Build unsigned release APK (R8/ProGuard verification)
+        if: inputs.build_release_unsigned == true
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
       - name: Check for optional release signing secrets
         id: signing
+        if: inputs.allow_signing_secrets != false
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -155,8 +202,8 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build signed release APK (when signing secrets are configured)
-        if: steps.signing.outputs.enabled == 'true'
+      - name: Build signed release APK (only when explicitly allowed and configured)
+        if: inputs.allow_signing_secrets != false && steps.signing.outputs.enabled == 'true'
         working-directory: android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
