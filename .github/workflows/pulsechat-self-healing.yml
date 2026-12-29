@@ -61,6 +61,7 @@ jobs:
             [ "$RUN_REPO" = "$REPO" ] || { echo "Untrusted repository run rejected"; exit 1; }
             [ "$RUN_BRANCH" = "$DEFAULT_BRANCH" ] || { echo "Only default-branch runs accepted"; exit 1; }
             [ "$RUN_CONCLUSION" = "failure" ] || { echo "Only failed builds trigger diagnosis"; exit 1; }
+            case "$RUN_EVENT" in push|workflow_dispatch) ;; *) echo "Untrusted upstream event rejected"; exit 1 ;; esac
             case "$RUN_WORKFLOW" in "Build Android APK"|"Build Windows EXE") ;; *) echo "Unexpected workflow"; exit 1 ;; esac
             [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid source SHA"; exit 1; }
             SHA="$RUN_SHA"; MODE="diagnose"; BUILDS="false"
