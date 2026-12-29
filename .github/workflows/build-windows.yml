@@ -122,11 +122,11 @@ jobs:
         run: npm run native:config
 
       - name: Build unsigned Windows 64-bit NSIS installer (.exe)
-        if: github.event_name == 'workflow_call' && inputs.allow_signing_secrets == false
+        if: github.event_name != 'push' && inputs.allow_signing_secrets == false
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Build Windows 64-bit NSIS installer (.exe) with optional signing
-        if: github.event_name != 'workflow_call' || inputs.allow_signing_secrets != false
+        if: github.event_name == 'push' || inputs.allow_signing_secrets == true
         env:
           CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
