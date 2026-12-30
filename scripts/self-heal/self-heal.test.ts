@@ -281,14 +281,15 @@ test('workflow_run self-healing strictly separates untrusted execution from priv
   assert.match(wfText, /workflow_run\.head_repository\.full_name/);
   assert.match(wfText, /workflow_run\.head_branch/);
   assert.match(wfText, /workflow_run\.head_sha/);
-  // Must have zero root permissions and never pass signing secrets in rebuilds
+  // This automation has no GitHub write permission and only uploads a review patch.
   assert.match(wfText, /^permissions:\s*\{\s*\}\s*$/m);
   assert.match(wfText, /allow_signing_secrets:\s*false/);
   assert.doesNotMatch(wfText, /secrets:\s*inherit/);
   assert.doesNotMatch(wfText, /ANDROID_KEYSTORE_BASE64|WINDOWS_CSC_LINK|GOOGLE_SERVICES_JSON_BASE64/);
-  // Must verify patch checksum & allowlist in privileged job
-  assert.match(wfText, /actions\/download-artifact@[0-9a-f]{40}/);
-  assert.match(wfText, /sha256sum/);
+  assert.doesNotMatch(wfText, /contents:\s*write|pull-requests:\s*write/);
+  assert.match(wfText, /persist-credentials:\s*false/);
+  assert.match(wfText, /git diff --binary/);
+  assert.match(wfText, /actions\/upload-artifact@v4/);
 
   // Real negative test: health-check must flag vulnerable workflow_run mixing write perms & npm install
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulsechat-wr-vuln-test-'));

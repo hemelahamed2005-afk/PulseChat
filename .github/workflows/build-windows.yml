@@ -1,12 +1,48 @@
 name: Build Windows EXE
 
 on:
+  workflow_call:
+    inputs:
+      checkout_ref:
+        description: 'Commit or branch to build'
+        required: false
+        type: string
+        default: ''
+      server_url:
+        description: 'Optional shared PulseChat HTTPS backend URL'
+        required: false
+        type: string
+        default: ''
+      allow_signing_secrets:
+        description: 'Allow Windows code-signing secrets (disabled for self-healing verification)'
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       server_url:
         description: 'Optional shared PulseChat HTTPS backend URL (defaults to repository variable PULSECHAT_SERVER_URL)'
         required: false
         type: string
+      allow_signing_secrets:
+        description: 'Allow configured Windows code-signing secrets'
+        required: false
+        default: true
+        type: boolean
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'electron/**'
+      - 'build/**'
+      - 'scripts/prepare-native-config.mjs'
+      - 'electron-builder.yml'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'package.json'
+      - '.github/workflows/build-windows.yml'
   push:
     branches:
       - main
@@ -40,6 +76,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -97,7 +135,12 @@ jobs:
       - name: Prepare Electron runtime config
         run: npm run native:config
 
-      - name: Build Windows 64-bit NSIS installer (.exe)
+      - name: Build unsigned Windows 64-bit NSIS installer (.exe)
+        if: github.event_name != 'push' && inputs.allow_signing_secrets != true
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Build Windows 64-bit NSIS installer (.exe) with optional signing
+        if: github.event_name == 'push' || inputs.allow_signing_secrets == true
         env:
           CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}

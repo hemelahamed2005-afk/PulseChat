@@ -1,0 +1,179 @@
+name: PulseChat Self-Healing Automation
+
+on:
+  workflow_run:
+    workflows: ['Build Android APK', 'Build Windows EXE']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Diagnosis only, or apply safe local repairs and upload a review patch'
+        required: true
+        default: diagnose
+        type: choice
+        options: [diagnose, diagnose-and-repair]
+      run_parallel_builds:
+        description: 'Run unsigned Android and Windows verification builds only if diagnostics pass'
+        required: false
+        default: false
+        type: boolean
+      server_url:
+        description: 'Optional HTTPS backend origin'
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: pulsechat-self-heal-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      trusted_sha: ${{ steps.check.outputs.trusted_sha }}
+      mode: ${{ steps.check.outputs.mode }}
+      run_builds: ${{ steps.check.outputs.run_builds }}
+      server_url: ${{ steps.check.outputs.server_url }}
+    steps:
+      - name: Validate event and trusted source revision
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_WORKFLOW: ${{ github.event.workflow_run.name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_BUILDS: ${{ inputs.run_parallel_builds }}
+          INPUT_URL: ${{ inputs.server_url }}
+          VAR_URL: ${{ vars.PULSECHAT_SERVER_URL }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            [ "$RUN_REPO" = "$REPO" ] || { echo "Untrusted repository run rejected"; exit 1; }
+            [ "$RUN_BRANCH" = "$DEFAULT_BRANCH" ] || { echo "Only default-branch runs accepted"; exit 1; }
+            [ "$RUN_CONCLUSION" = "failure" ] || { echo "Only failed builds trigger diagnosis"; exit 1; }
+            case "$RUN_EVENT" in push|workflow_dispatch) ;; *) echo "Untrusted upstream event rejected"; exit 1 ;; esac
+            case "$RUN_WORKFLOW" in "Build Android APK"|"Build Windows EXE") ;; *) echo "Unexpected workflow"; exit 1 ;; esac
+            [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid source SHA"; exit 1; }
+            SHA="$RUN_SHA"; MODE="diagnose"; BUILDS="false"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ] || { echo "Manual runs only allowed on default branch"; exit 1; }
+            SHA="$GITHUB_SHA"; MODE="${INPUT_MODE:-diagnose}"; BUILDS="${INPUT_BUILDS:-false}"
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid source SHA"; exit 1; }
+          else
+            echo "Unsupported event"; exit 1
+          fi
+          RAW="${INPUT_URL:-$VAR_URL}"
+          URL="$(node -e 'try{const u=new URL((process.argv[1]||"").trim());if(u.protocol==="https:"&&!u.username&&!u.password)process.stdout.write(u.origin)}catch{}' -- "$RAW")"
+          if [ -n "$RAW" ] && [ -z "$URL" ]; then echo "server_url must be HTTPS"; exit 1; fi
+          echo "trusted_sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "run_builds=$BUILDS" >> "$GITHUB_OUTPUT"
+          echo "server_url=$URL" >> "$GITHUB_OUTPUT"
+
+  diagnose:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      all_passed: ${{ steps.result.outputs.all_passed }}
+      repairs: ${{ steps.result.outputs.repairs }}
+    steps:
+      - name: Checkout immutable trusted revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.trusted_sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies without changing lockfiles
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Scan repository for private credentials
+        run: node scripts/self-heal/secret-scan.mjs --mode=repo
+
+      - name: Run diagnostics, tests and production build
+        env:
+          PULSECHAT_HEALTH_URL: ${{ needs.validate.outputs.server_url }}
+        run: node scripts/self-heal/diagnose-and-repair.mjs --mode=${{ needs.validate.outputs.mode }}
+
+      - name: Extract verified summary
+        id: result
+        if: always()
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p='self-healing-summary.json';
+          if (!fs.existsSync(p)) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,'all_passed=false\nrepairs=0\n');
+          } else {
+            const s=JSON.parse(fs.readFileSync(p,'utf8'));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,'all_passed='+String(s.allPassed===true && s.secretScan?.repoClean===true)+'\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,'repairs='+(Array.isArray(s.repairsApplied)?s.repairsApplied.length:0)+'\n');
+          }
+          NODE
+
+      - name: Create local-only repair patch
+        if: always()
+        run: |
+          git diff --binary > self-healing-repair.patch || true
+          {
+            echo "## PulseChat Self-Healing"
+            echo "- Source revision: ${{ needs.validate.outputs.trusted_sha }}"
+            echo "- Mode: ${{ needs.validate.outputs.mode }}"
+            echo "- All checks passed: ${{ steps.result.outputs.all_passed || 'false' }}"
+            echo "- Local repairs: ${{ steps.result.outputs.repairs || '0' }}"
+            echo "- No repository changes were pushed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Bengali report and patch
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PulseChat-Self-Healing-Report
+          path: |
+            SELF_HEALING_REPORT_BN.md
+            self-healing-summary.json
+            self-healing-repair.patch
+          if-no-files-found: warn
+          retention-days: 14
+
+  rebuild_android:
+    needs: [validate, diagnose]
+    if: needs.validate.outputs.run_builds == 'true' && needs.diagnose.outputs.all_passed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-android.yml
+    with:
+      checkout_ref: ${{ needs.validate.outputs.trusted_sha }}
+      server_url: ${{ needs.validate.outputs.server_url }}
+      hosted_mode: true
+      build_release_unsigned: true
+      allow_signing_secrets: false
+
+  rebuild_windows:
+    needs: [validate, diagnose]
+    if: needs.validate.outputs.run_builds == 'true' && needs.diagnose.outputs.all_passed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      checkout_ref: ${{ needs.validate.outputs.trusted_sha }}
+      server_url: ${{ needs.validate.outputs.server_url }}
+      allow_signing_secrets: false
