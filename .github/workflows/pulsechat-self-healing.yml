@@ -30,6 +30,8 @@ concurrency:
 
 jobs:
   validate:
+    # workflow_run fires for both successful and failed builds; only diagnose failures.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
