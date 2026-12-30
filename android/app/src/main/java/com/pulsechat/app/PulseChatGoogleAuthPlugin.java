@@ -170,7 +170,7 @@ public class PulseChatGoogleAuthPlugin extends Plugin {
                                 result.put("photoUrl", googleCredential.getProfilePictureUri().toString());
                             }
                             call.resolve(result);
-                        } catch (GoogleIdTokenParsingException e) {
+                        } catch (RuntimeException e) {
                             call.reject(
                                 "Could not parse the Google ID token credential.",
                                 "GOOGLE_AUTH_FAILED",
