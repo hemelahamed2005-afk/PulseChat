@@ -29,6 +29,20 @@ on:
         required: false
         default: true
         type: boolean
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'electron/**'
+      - 'build/**'
+      - 'scripts/prepare-native-config.mjs'
+      - 'electron-builder.yml'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'package.json'
+      - '.github/workflows/build-windows.yml'
   push:
     branches:
       - main
