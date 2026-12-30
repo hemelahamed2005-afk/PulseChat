@@ -16,8 +16,11 @@ function normalizeOrigin(raw) {
   }
 }
 
-const serverUrl = normalizeOrigin(process.env.PULSECHAT_SERVER_URL);
-const apiBaseUrl = normalizeOrigin(process.env.VITE_API_BASE_URL || serverUrl);
+// Keep desktop builds on the Firebase-authorized HTTPS origin even when the optional
+// repository variable is missing from a workflow run.
+const DEFAULT_SERVER_URL = 'https://pulsechat-xu9f.onrender.com';
+const serverUrl = normalizeOrigin(process.env.PULSECHAT_SERVER_URL) || DEFAULT_SERVER_URL;
+const apiBaseUrl = normalizeOrigin(process.env.VITE_API_BASE_URL) || serverUrl;
 
 const targetPath = path.resolve(process.cwd(), 'electron', 'runtime-config.json');
 fs.mkdirSync(path.dirname(targetPath), { recursive: true });
