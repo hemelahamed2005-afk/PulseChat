@@ -38,12 +38,6 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import {
-  SEED_CALLS,
-  SEED_CHATS,
-  SEED_CORTEX_CONVERSATION,
-  SEED_STATUSES,
-} from '../data/seedData';
 import type {
   BlockedUser,
   CallRecord,
@@ -322,125 +316,7 @@ export async function ensureUserProfileAndSeed(user: User): Promise<UserProfile>
     handleFirestoreError(error, OperationType.CREATE, userPath);
   }
 
-  const chatsPath = `users/${user.uid}/chats`;
-  try {
-    const chatsBatch = writeBatch(db);
-    for (const item of SEED_CHATS) {
-      const chatRef = doc(db, 'users', user.uid, 'chats', item.thread.id);
-      chatsBatch.set(chatRef, {
-        ownerId: user.uid,
-        contactName: item.thread.contactName.slice(0, 80),
-        contactAbout: (item.thread.contactAbout || '').slice(0, 140),
-        contactPhone: (item.thread.contactPhone || '').slice(0, 32),
-        avatarColor: item.thread.avatarColor,
-        avatarInitials: item.thread.avatarInitials.slice(0, 4),
-        lastMessage: item.thread.lastMessage.slice(0, 500),
-        lastMessageTime: item.thread.lastMessageTime.slice(0, 32),
-        unreadCount: item.thread.unreadCount,
-        isPinned: item.thread.isPinned,
-        isArchived: item.thread.isArchived,
-        isMuted: item.thread.isMuted,
-        isGroup: item.thread.isGroup,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      for (const msg of item.messages) {
-        const msgRef = doc(db, 'users', user.uid, 'chats', item.thread.id, 'messages', msg.id);
-        chatsBatch.set(msgRef, {
-          ownerId: user.uid,
-          chatId: item.thread.id,
-          sender: msg.sender,
-          ...(msg.senderName ? { senderName: msg.senderName.slice(0, 80) } : {}),
-          text: msg.text.slice(0, 4000),
-          timestampLabel: msg.timestampLabel.slice(0, 32),
-          status: msg.status,
-          ...(msg.attachmentName ? { attachmentName: msg.attachmentName.slice(0, 200) } : {}),
-          ...(msg.attachmentType ? { attachmentType: msg.attachmentType } : {}),
-          starred: msg.starred,
-          createdAt: serverTimestamp(),
-        });
-      }
-    }
-    await chatsBatch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, chatsPath);
-  }
-
-  const cortexPath = `users/${user.uid}/cortexConversations/${SEED_CORTEX_CONVERSATION.conversation.id}`;
-  try {
-    const cortexBatch = writeBatch(db);
-    const convRef = doc(
-      db,
-      'users',
-      user.uid,
-      'cortexConversations',
-      SEED_CORTEX_CONVERSATION.conversation.id
-    );
-    cortexBatch.set(convRef, {
-      ownerId: user.uid,
-      title: SEED_CORTEX_CONVERSATION.conversation.title,
-      lastMessage: SEED_CORTEX_CONVERSATION.conversation.lastMessage,
-      searchEnabled: SEED_CORTEX_CONVERSATION.conversation.searchEnabled,
-      reasoningMode: SEED_CORTEX_CONVERSATION.conversation.reasoningMode,
-      messageCount: SEED_CORTEX_CONVERSATION.conversation.messageCount,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    for (const cMsg of SEED_CORTEX_CONVERSATION.messages) {
-      const cMsgRef = doc(
-        db,
-        'users',
-        user.uid,
-        'cortexConversations',
-        SEED_CORTEX_CONVERSATION.conversation.id,
-        'messages',
-        cMsg.id
-      );
-      cortexBatch.set(cMsgRef, {
-        ownerId: user.uid,
-        conversationId: SEED_CORTEX_CONVERSATION.conversation.id,
-        role: cMsg.role,
-        text: cMsg.text,
-        timestampLabel: cMsg.timestampLabel,
-        createdAt: serverTimestamp(),
-      });
-    }
-    await cortexBatch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, cortexPath);
-  }
-
-  const callsPath = `users/${user.uid}/calls`;
-  try {
-    const activityBatch = writeBatch(db);
-    for (const call of SEED_CALLS) {
-      const callRef = doc(db, 'users', user.uid, 'calls', call.id);
-      activityBatch.set(callRef, {
-        ownerId: user.uid,
-        contactName: call.contactName.slice(0, 80),
-        type: call.type,
-        direction: call.direction,
-        timeLabel: call.timeLabel.slice(0, 48),
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    for (const st of SEED_STATUSES) {
-      const stRef = doc(db, 'users', user.uid, 'statuses', st.id);
-      activityBatch.set(stRef, {
-        ownerId: user.uid,
-        text: st.text.slice(0, 400),
-        backgroundColor: st.backgroundColor.slice(0, 16),
-        timeLabel: st.timeLabel.slice(0, 48),
-        createdAt: serverTimestamp(),
-      });
-    }
-    await activityBatch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, callsPath);
-  }
+  // New accounts start with real, empty conversations. Demo data stays preview-only.
 
   return profile;
 }
@@ -494,7 +370,7 @@ export function subscribeUserChats(
   return onSnapshot(
     q,
     (snap) => {
-      const list: ChatThread[] = snap.docs.map((d) => {
+      const list: ChatThread[] = snap.docs.filter((d) => !['chat_arif', 'chat_nadia', 'chat_eng_team', 'chat_farhan', 'chat_family'].includes(d.id)).map((d) => {
         const data = d.data({ serverTimestamps: 'estimate' });
         return {
           id: d.id,
@@ -705,7 +581,7 @@ export function subscribeCortexConversations(
   return onSnapshot(
     q,
     (snap) => {
-      const list: CortexConversation[] = snap.docs.map((d) => {
+      const list: CortexConversation[] = snap.docs.filter((d) => d.id !== 'cortex_welcome').map((d) => {
         const data = d.data({ serverTimestamps: 'estimate' });
         return {
           id: d.id,
@@ -893,7 +769,7 @@ export function subscribeCalls(
   return onSnapshot(
     q,
     (snap) => {
-      const list: CallRecord[] = snap.docs.map((d) => {
+      const list: CallRecord[] = snap.docs.filter((d) => !['call_1', 'call_2', 'call_3'].includes(d.id)).map((d) => {
         const data = d.data({ serverTimestamps: 'estimate' });
         return {
           id: d.id,
@@ -945,7 +821,7 @@ export function subscribeStatuses(
   return onSnapshot(
     q,
     (snap) => {
-      const list: StatusUpdate[] = snap.docs.map((d) => {
+      const list: StatusUpdate[] = snap.docs.filter((d) => !['st_1', 'st_2'].includes(d.id)).map((d) => {
         const data = d.data({ serverTimestamps: 'estimate' });
         return {
           id: d.id,
