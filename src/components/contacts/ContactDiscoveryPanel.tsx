@@ -76,6 +76,7 @@ export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
   const [lookupResult, setLookupResult] = useState<{
     found: boolean;
     normalizedLabel: string;
+    kind: 'phone' | 'email' | 'username';
     contact?: PublicContactMatch;
     invite?: InvitePayload;
   } | null>(null);
@@ -112,6 +113,7 @@ export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
           found: res.found,
           normalizedLabel:
             res.kind === 'username' ? `@${res.normalizedIdentifier}` : res.normalizedIdentifier,
+          kind: res.kind,
           contact: res.contact,
           invite: res.invite,
         });
@@ -135,6 +137,7 @@ export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
       setLookupResult({
         found: res.found,
         normalizedLabel: res.normalizedPhone,
+        kind: 'phone',
         contact: res.contact,
         invite: res.invite,
       });
@@ -311,7 +314,7 @@ export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
           <div>
             <h2 className="text-[16px] font-semibold leading-tight">Select Contact</h2>
             <p className="text-[12px] opacity-80">
-              {savedContacts.length} saved · Search & sync by phone
+              {savedContacts.length} saved · Find people by phone or email
             </p>
           </div>
         </div>
@@ -503,16 +506,18 @@ export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
                         </span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleAddContact(lookupResult.contact!, lookupResult.normalizedLabel)
-                        }
-                        className="py-2 px-3 rounded-lg border border-[#d1d7db] dark:border-[#3b4a54] hover:bg-black/5 dark:hover:bg-white/5 text-[13px] font-medium flex items-center gap-1.5"
-                      >
-                        <UserPlus className="w-4 h-4 text-[#00a884]" />
-                        <span>Add to Contacts</span>
-                      </button>
+                      {lookupResult.kind === 'phone' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleAddContact(lookupResult.contact!, lookupResult.normalizedLabel)
+                          }
+                          className="py-2 px-3 rounded-lg border border-[#d1d7db] dark:border-[#3b4a54] hover:bg-black/5 dark:hover:bg-white/5 text-[13px] font-medium flex items-center gap-1.5"
+                        >
+                          <UserPlus className="w-4 h-4 text-[#00a884]" />
+                          <span>Add to Contacts</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
