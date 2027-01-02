@@ -8,13 +8,13 @@ import {
 } from './platform';
 import type { ChatThread } from '../types/chat';
 
-test('detectPlatform resolves iOS, Android, Desktop Web, and overrides accurately', () => {
-  assert.equal(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 390, 'auto'), 'ios');
+test('detectPlatform resolves Android, Desktop Web, and explicit platform overrides accurately', () => {
+  // iPhone/iPad are not a supported native platform; narrow-screen browsers use the Android-style mobile UI.
+  assert.equal(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 390, 'auto'), 'android');
   assert.equal(detectPlatform('Mozilla/5.0 (Linux; Android 15; Pixel 9)', 412, 'auto'), 'android');
   assert.equal(detectPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X)', 1440, 'auto'), 'web');
   assert.equal(detectPlatform('Mozilla/5.0 (X11; Linux x86_64)', 390, 'auto'), 'android');
   assert.equal(detectPlatform('Mozilla/5.0 (iPhone)', 390, 'web'), 'web');
-  assert.equal(detectPlatform('Mozilla/5.0 (Macintosh)', 1440, 'auto', 'ios'), 'ios');
 });
 
 test('filterAndSortChats prioritizes pinned chats, filters unread/groups/archived, and matches search', () => {
