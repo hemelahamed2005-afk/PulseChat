@@ -241,7 +241,6 @@ export function AndroidApp(props: PlatformAppProps) {
                   [
                     { id: 'auto', label: 'Auto' },
                     { id: 'android', label: 'Android' },
-                    { id: 'ios', label: 'iPhone (iOS)' },
                     { id: 'web', label: 'Web / Desktop' },
                   ] as Array<{ id: PlatformMode; label: string }>
                 ).map((opt) => (

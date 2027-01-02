@@ -78,9 +78,6 @@ const WebDesktopApp = lazy(() =>
 const AndroidApp = lazy(() =>
   import('./components/platforms/AndroidApp').then((m) => ({ default: m.AndroidApp }))
 );
-const IPhoneApp = lazy(() =>
-  import('./components/platforms/IPhoneApp').then((m) => ({ default: m.IPhoneApp }))
-);
 
 function PulseChatLoadingScreen({ label }: { label: string }) {
   return (
@@ -975,8 +972,6 @@ function PulseChatRoot() {
       <Suspense fallback={<PulseChatLoadingScreen label="Loading interface..." />}>
         {resolvedPlatform === 'android' ? (
           <AndroidApp {...sharedProps} />
-        ) : resolvedPlatform === 'ios' ? (
-          <IPhoneApp {...sharedProps} />
         ) : (
           <WebDesktopApp {...sharedProps} />
         )}

@@ -56,7 +56,7 @@ interface ContactDiscoveryPanelProps {
   onClose: () => void;
   onOpenDirectChat: (contact: PublicContactMatch) => Promise<void>;
   onOpenPhoneVerify: () => void;
-  variant?: 'web' | 'android' | 'ios';
+  variant?: 'web' | 'android';
 }
 
 export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
@@ -288,10 +288,7 @@ export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
     await runSyncBatch(parsed.slice(0, 50));
   };
 
-  const headerClasses =
-    variant === 'ios'
-      ? 'bg-[#f6f6f6] dark:bg-[#1c1c1e] text-[#111b21] dark:text-white border-b border-[#d1d1d6] dark:border-[#38383a]'
-      : 'bg-[#008069] dark:bg-[#202c33] text-white';
+  const headerClasses = 'bg-[#008069] dark:bg-[#202c33] text-white';
 
   const genericInvite = buildInvitationLink(window.location.origin, profile.displayName);
 
@@ -322,11 +319,7 @@ export const ContactDiscoveryPanel: React.FC<ContactDiscoveryPanelProps> = ({
         <button
           type="button"
           onClick={onOpenPhoneVerify}
-          className={`text-[12px] font-medium px-2.5 py-1 rounded-lg flex items-center gap-1.5 ${
-            variant === 'ios'
-              ? 'bg-[#007AFF]/10 text-[#007AFF]'
-              : 'bg-white/15 hover:bg-white/25 text-white'
-          }`}
+          className="text-[12px] font-medium px-2.5 py-1 rounded-lg flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white"
         >
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>
