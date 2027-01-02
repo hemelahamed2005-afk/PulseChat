@@ -250,10 +250,29 @@ function PulseChatRoot() {
       setAuthReady(true);
       setProfileReady(false);
       if (user) {
+        // Keep preview fixtures out of every authenticated account view.
         setPreviewMode(false);
+        setChats([]);
+        setDirectChats([]);
+        setSavedContacts([]);
+        setBlockedUsers([]);
+        setCalls([]);
+        setStatuses([]);
+        setCortexConversations([]);
+        setActiveCortexConvId('');
+        setFirestoreChatMessages([]);
+        setFirestoreCortexMessages([]);
         setAuthError(null);
       } else {
         setProfile(DEFAULT_PROFILE);
+        setChats(createPreviewChats());
+        setLocalMessagesMap(createPreviewMessagesMap());
+        setCalls(SEED_CALLS.map((c) => ({ ...c, ownerId: 'preview_user' })));
+        setStatuses(SEED_STATUSES.map((s) => ({ ...s, ownerId: 'preview_user' })));
+        setCortexConversations([
+          { ...SEED_CORTEX_CONVERSATION.conversation, ownerId: 'preview_user' },
+        ]);
+        setActiveCortexConvId(SEED_CORTEX_CONVERSATION.conversation.id);
       }
     });
     return () => {
@@ -922,7 +941,7 @@ function PulseChatRoot() {
     activeCortexMessages,
     calls,
     statuses,
-    communities: SEED_COMMUNITIES,
+    communities: firebaseUser ? [] : SEED_COMMUNITIES,
     activeSection,
     chatFilter,
     searchQuery,
