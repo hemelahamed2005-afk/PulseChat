@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   Check,
-  ChevronLeft,
   Clock,
   Copy,
   Download,
@@ -682,8 +681,6 @@ export function CortexAiWorkspace({
   const headerClasses =
     platform === 'android'
       ? 'bg-[#008069] dark:bg-[#202c33] text-white'
-      : platform === 'ios'
-      ? 'bg-[#f6f6f6]/95 dark:bg-[#1c1c1e]/95 backdrop-blur-md text-[#111b21] dark:text-[#e9edef] border-b border-[#c6c6c8] dark:border-[#2a3942]'
       : 'bg-[#f0f2f5] dark:bg-[#202c33] text-[#111b21] dark:text-[#e9edef] border-b border-[#e9edef] dark:border-[#2a3942]';
 
   return (
@@ -832,11 +829,7 @@ export function CortexAiWorkspace({
                 className="p-1.5 -ml-1 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
                 aria-label="Back to chats"
               >
-                {platform === 'ios' ? (
-                  <ChevronLeft size={24} className="text-[#007aff]" />
-                ) : (
-                  <ArrowLeft size={21} />
-                )}
+                <ArrowLeft size={21} />
               </button>
             )}
             <button
