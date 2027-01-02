@@ -4,7 +4,6 @@ import {
   Ban,
   BellOff,
   Camera,
-  ChevronLeft,
   CornerUpLeft,
   FileText,
   Forward,
@@ -71,7 +70,6 @@ interface PersonalConversationProps {
   onToggleMute: (chat: ChatThread) => Promise<void>;
   onToggleBlock?: (peerUid: string, peerName: string) => Promise<void>;
   onBack?: () => void;
-  unreadBackCount?: number;
 }
 
 function readFileAsBase64(file: Blob): Promise<string> {
@@ -99,7 +97,6 @@ export function PersonalConversation({
   onToggleMute,
   onToggleBlock,
   onBack,
-  unreadBackCount = 0,
 }: PersonalConversationProps) {
   const { stickerById } = useMediaLibrary();
   const [text, setText] = useState('');
@@ -255,12 +252,7 @@ export function PersonalConversation({
     ? messages.filter((m) => m.text.toLowerCase().includes(searchTerm.trim().toLowerCase()))
     : messages;
 
-  const headerClass =
-    platform === 'android'
-      ? 'bg-[#008069] dark:bg-[#202c33] text-white'
-      : platform === 'ios'
-      ? 'bg-[#f6f6f6]/95 dark:bg-[#1c1c1e]/95 backdrop-blur-md text-[#111b21] dark:text-[#e9edef] border-b border-[#c6c6c8] dark:border-[#2a3942]'
-      : 'bg-[#f0f2f5] dark:bg-[#202c33] text-[#111b21] dark:text-[#e9edef] border-b border-[#e9edef] dark:border-[#2a3942]';
+  const headerClass = platform === 'android' ? 'bg-[#008069] dark:bg-[#202c33] text-white' : 'bg-[#f0f2f5] dark:bg-[#202c33] text-[#111b21] dark:text-[#e9edef] border-b border-[#e9edef] dark:border-[#2a3942]';
 
   return (
     <div className="flex h-full w-full relative overflow-hidden bg-[#efeae2] dark:bg-[#0b141a]">
@@ -280,12 +272,7 @@ export function PersonalConversation({
                 className="inline-flex items-center p-1 -ml-1 rounded-full hover:bg-black/10 cursor-pointer"
                 aria-label="Back to chats"
               >
-                {platform === 'ios' ? (
-                  <span className="inline-flex items-center text-[#007aff] text-[16px]">
-                    <ChevronLeft size={25} className="-mr-1" />
-                    {unreadBackCount > 0 && (
-                      <span className="text-[15px] font-medium">{unreadBackCount}</span>
-                    )}
+                <ArrowLeft size={21} />
                   </span>
                 ) : (
                   <ArrowLeft size={21} />
@@ -303,13 +290,13 @@ export function PersonalConversation({
                 <img
                   src={chat.photoURL}
                   alt={chat.contactName}
-                  className={`${platform === 'ios' ? 'w-9 h-9' : 'w-10 h-10'} rounded-full object-cover shrink-0`}
+                  className="w-10 h-10 rounded-full object-cover shrink-0"
                 />
               ) : (
                 <AvatarCircle
                   initials={chat.avatarInitials}
                   color={chat.avatarColor}
-                  size={platform === 'ios' ? 36 : 40}
+                  size={40}
                   alt={chat.contactName}
                 />
               )}
@@ -341,8 +328,6 @@ export function PersonalConversation({
               className={`p-2 rounded-full cursor-pointer ${
                 platform === 'android'
                   ? 'hover:bg-white/15'
-                  : platform === 'ios'
-                  ? 'text-[#007aff] hover:bg-black/5'
                   : 'text-[#54656f] dark:text-[#aebac1] hover:bg-black/5 dark:hover:bg-white/10'
               }`}
               aria-label={`Video call ${chat.contactName}`}
@@ -356,8 +341,6 @@ export function PersonalConversation({
               className={`p-2 rounded-full cursor-pointer ${
                 platform === 'android'
                   ? 'hover:bg-white/15'
-                  : platform === 'ios'
-                  ? 'text-[#007aff] hover:bg-black/5'
                   : 'text-[#54656f] dark:text-[#aebac1] hover:bg-black/5 dark:hover:bg-white/10'
               }`}
               aria-label={`Voice call ${chat.contactName}`}
@@ -928,7 +911,6 @@ export function PersonalConversation({
                 {text.trim() ? <Send size={19} /> : recording ? <Square size={17} /> : <Mic size={20} />}
               </button>
             </form>
-          ) : platform === 'ios' ? (
             <form
               onSubmit={handleSubmit}
               className="px-2.5 py-2 bg-[#f6f6f6]/95 dark:bg-[#1c1c1e] border-t border-[#c6c6c8] dark:border-[#2a3942] flex items-center gap-2"
