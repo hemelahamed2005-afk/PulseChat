@@ -130,6 +130,9 @@ jobs:
           done
           node -e 'const cfg = JSON.parse(require("fs").readFileSync("firebase-applet-config.json","utf8")); if (!cfg.projectId || !cfg.authDomain) { throw new Error("firebase-applet-config.json is missing projectId or authDomain"); }'
 
+      - name: Scan repository for exposed secrets
+        run: node scripts/self-heal/secret-scan.mjs --mode=repo
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
