@@ -6,10 +6,10 @@ export function detectPlatform(
   preference: PlatformMode = 'auto',
   queryPlatform?: string | null
 ): ResolvedPlatform {
-  if (queryPlatform === 'android' || queryPlatform === 'ios' || queryPlatform === 'web') {
+  if (queryPlatform === 'android' || queryPlatform === 'web') {
     return queryPlatform;
   }
-  if (preference === 'android' || preference === 'ios' || preference === 'web') {
+  if (preference === 'android' || preference === 'web') {
     return preference;
   }
 
