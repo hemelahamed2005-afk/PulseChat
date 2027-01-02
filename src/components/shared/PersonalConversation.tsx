@@ -273,10 +273,6 @@ export function PersonalConversation({
                 aria-label="Back to chats"
               >
                 <ArrowLeft size={21} />
-                  </span>
-                ) : (
-                  <ArrowLeft size={21} />
-                )}
               </button>
             )}
 
@@ -910,68 +906,6 @@ export function PersonalConversation({
               >
                 {text.trim() ? <Send size={19} /> : recording ? <Square size={17} /> : <Mic size={20} />}
               </button>
-            </form>
-            <form
-              onSubmit={handleSubmit}
-              className="px-2.5 py-2 bg-[#f6f6f6]/95 dark:bg-[#1c1c1e] border-t border-[#c6c6c8] dark:border-[#2a3942] flex items-center gap-2"
-            >
-              <button
-                type="button"
-                onClick={() => setAttachMenuOpen((v) => !v)}
-                className="p-1 text-[#007aff] cursor-pointer"
-                aria-label="Add attachment"
-              >
-                <Plus size={25} />
-              </button>
-              <div className="flex-1 bg-white dark:bg-[#2c2c2e] rounded-full border border-[#d1d1d6] dark:border-[#3a3a3c] px-3 py-1.5 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={uploading ? 'Uploading media...' : recording ? 'Recording voice...' : 'Message'}
-                  className="flex-1 bg-transparent text-[15px] text-[#111b21] dark:text-[#e9edef] outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setEmojiOpen((v) => !v)}
-                  className={`cursor-pointer ${emojiOpen ? 'text-[#007aff]' : 'text-[#8e8e93]'}`}
-                  aria-label="Emoji picker"
-                >
-                  <Smile size={20} />
-                </button>
-              </div>
-              {text.trim() ? (
-                <button
-                  type="submit"
-                  className="w-8 h-8 rounded-full bg-[#007aff] text-white flex items-center justify-center shrink-0 cursor-pointer"
-                  aria-label="Send message"
-                >
-                  <Send size={15} />
-                </button>
-              ) : (
-                <div className="flex items-center gap-2 text-[#007aff]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      attachKindRef.current = 'image';
-                      if (fileInputRef.current) fileInputRef.current.accept = 'image/*,video/mp4,video/webm';
-                      fileInputRef.current?.click();
-                    }}
-                    aria-label="Camera"
-                    className="p-1 cursor-pointer"
-                  >
-                    <Camera size={22} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleVoiceRecordToggle()}
-                    aria-label={recording ? 'Stop recording' : 'Voice note'}
-                    className={`p-1 cursor-pointer ${recording ? 'text-red-500 animate-pulse' : ''}`}
-                  >
-                    {recording ? <Square size={20} /> : <Mic size={22} />}
-                  </button>
-                </div>
-              )}
             </form>
           ) : (
             /* WhatsApp Web Composer */
