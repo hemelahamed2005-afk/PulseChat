@@ -106,7 +106,7 @@ export function WebDesktopApp(props: PlatformAppProps) {
       {/* Far-Left WhatsApp Web Icon Rail */}
       <nav
         aria-label="Primary navigation"
-        className="w-[64px] shrink-0 bg-[#f0f2f5] dark:bg-[#202c33] border-r border-[#e9edef] dark:border-[#2a3942] flex flex-col items-center justify-between py-3"
+        className="hidden md:flex w-[64px] shrink-0 bg-[#f0f2f5] dark:bg-[#202c33] border-r border-[#e9edef] dark:border-[#2a3942] flex-col items-center justify-between py-3"
       >
         <div className="flex flex-col items-center gap-2">
           <button
@@ -226,7 +226,7 @@ export function WebDesktopApp(props: PlatformAppProps) {
       </nav>
 
       {/* Left Sidebar Panel */}
-      <aside className="w-[360px] lg:w-[400px] shrink-0 bg-white dark:bg-[#111b21] border-r border-[#e9edef] dark:border-[#2a3942] flex flex-col">
+      <aside className={`${activeChat || activeSection === 'cortex' ? 'hidden md:flex' : 'flex'} w-full md:w-[360px] lg:w-[400px] shrink-0 bg-white dark:bg-[#111b21] border-r border-[#e9edef] dark:border-[#2a3942] flex-col`}>
         {newChatOpen ? (
           <ContactDiscoveryPanel
             variant="web"
@@ -799,7 +799,7 @@ export function WebDesktopApp(props: PlatformAppProps) {
       </aside>
 
       {/* Right Main Conversation Workspace */}
-      <main className="flex-1 min-w-0 flex flex-col">
+      <main className={`${activeChat || activeSection === 'cortex' ? 'flex' : 'hidden md:flex'} flex-1 min-w-0 flex-col`}>
         {activeSection === 'cortex' ? (
           <CortexAiWorkspace
             platform="web"
@@ -832,6 +832,7 @@ export function WebDesktopApp(props: PlatformAppProps) {
             onToggleArchive={onToggleArchive}
             onToggleMute={onToggleMute}
             onToggleBlock={onToggleBlockUser}
+            onBack={() => onSelectChat(null)}
           />
         ) : (
           /* Authentic WhatsApp Web Empty State */
@@ -844,7 +845,7 @@ export function WebDesktopApp(props: PlatformAppProps) {
                 PulseChat Web
               </h2>
               <p className="text-[14px] text-[#667781] dark:text-[#8696a0] leading-relaxed">
-                Send and receive messages seamlessly across Web, Android, and iPhone. Select a conversation from the left or launch Cortex AI.
+                Send and receive messages seamlessly across your devices. Select a conversation from the list or launch Cortex AI.
               </p>
               <div className="pt-2">
                 <button
