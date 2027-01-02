@@ -1,5 +1,5 @@
-export type PlatformMode = 'auto' | 'web' | 'android' | 'ios';
-export type ResolvedPlatform = 'web' | 'android' | 'ios';
+export type PlatformMode = 'auto' | 'web' | 'android';
+export type ResolvedPlatform = 'web' | 'android';
 export type ThemeMode = 'light' | 'dark';
 export type NavSection = 'chats' | 'updates' | 'calls' | 'communities' | 'cortex' | 'settings';
 export type ChatFilter = 'all' | 'unread' | 'favorites' | 'groups';
