@@ -740,7 +740,6 @@ export function WebDesktopApp(props: PlatformAppProps) {
                         { id: 'auto', label: 'Auto Detect', icon: Monitor },
                         { id: 'web', label: 'Web / Desktop', icon: Monitor },
                         { id: 'android', label: 'Android UI', icon: Smartphone },
-                        { id: 'ios', label: 'iPhone (iOS)', icon: Smartphone },
                       ] as Array<{ id: PlatformMode; label: string; icon: typeof Monitor }>
                     ).map((opt) => (
                       <button
